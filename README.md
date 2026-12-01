@@ -26,6 +26,7 @@ Every hardware capability is reached through **public platform APIs only**, at t
 | **RAW** | DNG 1.4 (merged bursts: 16-bit, cleaner than one frame) | Original Apple DNG / ProRAW + Lumen-merged DNG |
 | **AI** (open source) | FFDNet denoise, Real-ESRGAN ×4 "AI zoom" via ONNX Runtime + NNAPI | same models converted to Core ML (Neural Engine) |
 | **Video** | HEVC / AVC / AV1 / APV (Samsung's pro codec, Android 16) · bitrate up to the encoder maximum · 10-bit HLG · Lumen Log + `.cube` LUT · open gate 4:3 · 120/240 fps high speed | HEVC / H.264 / ProRes 422 HQ / ProRes RAW (iPhone 17 Pro, iOS 26) · bitrate control where iOS allows it · HLG · Apple Log / Apple Log 2 · open gate · strongest stabilization mode |
+| **Gyro data** | Gyroscope + accelerometer saved with each clip as a Gyroflow `.gcsv` (frame-clock timing, IMU orientation, rolling-shutter readout); in-camera stabilisation off for those clips | — (planned) |
 | **Audio** | AAC 48 kHz stereo, external mics | AAC or 24-bit PCM, external USB-C / Bluetooth mics |
 | **Viewfinder** | RGB + luma histogram, focus peaking, zebras, level, grid | + luma waveform |
 | **Safety** | Thermal warning; stops recording when severe | Thermal warning; stops recording when critical |
@@ -53,6 +54,7 @@ Ranges cover the last three runs; shared CI machines vary up to 3× in speed bet
 | Lumen RAW merge | shutter free 0.74 – 1.26 s, saved 10 – 32 s (merging on the emulator's 2 cores) |
 | Settings → Video → Bitrate 150 Mb/s | selectable ✅; frame rates listed = every rate the camera offers |
 | Video recording | file saved, playable (H.264 1280×720) |
+| Gyro log (Gyroflow) | motion injected into the emulator's gyroscope found in the `.gcsv` (200 / 200 samples); log covers the whole clip (8.86 s vs 8.87 s video) at 100 Hz, the emulator's limit; **read by Gyroflow's own parser** (telemetry-parser) |
 | Camera calls blocking the UI thread | **0** (was several per run before 1.0.14) |
 | UI frame time, 50th / 90th percentile | 34 / 61 to 65 / 105 ms across runs (57 / 89 ms before), software-rendered graphics: too noisy to judge smoothness |
 
