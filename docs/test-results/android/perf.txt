@@ -1,32 +1,32 @@
 --------- beginning of main
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 303ms
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 328ms
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 677ms
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 353ms
-shot kind=isp shutter_free=529ms saved=1097ms aspect=3:4
-shot kind=isp shutter_free=444ms saved=1153ms aspect=3:4
-shot kind=isp shutter_free=469ms saved=984ms aspect=3:4
-shot kind=isp shutter_free=539ms saved=764ms aspect=3:4
-shot kind=isp shutter_free=484ms saved=714ms aspect=3:4
-shot kind=isp shutter_free=699ms saved=1033ms aspect=3:4
-shot kind=isp shutter_free=735ms saved=735ms aspect=3:4
-shot kind=isp shutter_free=579ms saved=653ms aspect=3:4
-shot kind=isp shutter_free=505ms saved=1356ms aspect=3:4
-session mode=PHOTO aspect=9:16 night=false yuv=false raw=false 405ms
-shot kind=isp shutter_free=520ms saved=1483ms aspect=9:16
-session mode=PHOTO aspect=1:1 night=false yuv=false raw=false 514ms
-shot kind=isp shutter_free=615ms saved=1298ms aspect=1:1
-session mode=PHOTO aspect=Full night=false yuv=false raw=false 465ms
-shot kind=isp shutter_free=454ms saved=1004ms aspect=Full
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 485ms
-session mode=VIDEO aspect=3:4 night=false yuv=false raw=false 409ms
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 288ms
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 412ms
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 351ms
+shot kind=isp shutter_free=661ms saved=1228ms aspect=3:4
+shot kind=isp shutter_free=353ms saved=736ms aspect=3:4
+shot kind=isp shutter_free=389ms saved=970ms aspect=3:4
+shot kind=isp shutter_free=297ms saved=597ms aspect=3:4
+shot kind=isp shutter_free=374ms saved=981ms aspect=3:4
+shot kind=isp shutter_free=483ms saved=895ms aspect=3:4
+shot kind=isp shutter_free=411ms saved=553ms aspect=3:4
+shot kind=isp shutter_free=476ms saved=788ms aspect=3:4
+shot kind=isp shutter_free=418ms saved=649ms aspect=3:4
+session mode=PHOTO aspect=9:16 night=false yuv=false raw=false 363ms
+shot kind=isp shutter_free=425ms saved=438ms aspect=9:16
+session mode=PHOTO aspect=1:1 night=false yuv=false raw=false 473ms
+shot kind=isp shutter_free=294ms saved=746ms aspect=1:1
+session mode=PHOTO aspect=Full night=false yuv=false raw=false 442ms
+shot kind=isp shutter_free=444ms saved=659ms aspect=Full
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 409ms
+session mode=VIDEO aspect=3:4 night=false yuv=false raw=false 355ms
 record HD 30fps codec=H.264 encoder=c2.android.avc.encoder bitrate=150Mb/s (encoder max 12)
-session mode=VIDEO aspect=3:4 night=false yuv=false raw=false 132ms
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 425ms
-session mode=PHOTO aspect=3:4 night=true yuv=true raw=false 339ms
-shot kind=night-merge shutter_free=2126ms saved=9774ms aspect=3:4
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 469ms
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 401ms
-shot kind=raw-burst shutter_free=1261ms saved=32259ms aspect=3:4
-session mode=PRO aspect=3:4 night=false yuv=false raw=true 480ms
-session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 368ms
+gyro samples=887 rate=100Hz readout=33331us orientation=XYZ saved=true
+session mode=VIDEO aspect=3:4 night=false yuv=false raw=false 166ms
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 380ms
+session mode=PHOTO aspect=3:4 night=true yuv=true raw=false 369ms
+shot kind=night-merge shutter_free=1726ms saved=6142ms aspect=3:4
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=false 285ms
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 333ms
+shot kind=raw-burst shutter_free=1164ms saved=16498ms aspect=3:4
+session mode=PRO aspect=3:4 night=false yuv=false raw=true 328ms
+session mode=PHOTO aspect=3:4 night=false yuv=false raw=true 319ms

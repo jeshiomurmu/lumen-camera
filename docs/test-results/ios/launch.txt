@@ -1,2 +1,2 @@
-app.lumen.camera: 13096
+app.lumen.camera: 18187
 running after launch: yes

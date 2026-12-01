@@ -1,28 +1,35 @@
-launch: 2227 ms cold start
+launch: 1525 ms cold start
 resume: ok
-photo 1: shot kind=isp shutter_free=529ms saved=1097ms aspect=3:4
-photo 2: shot kind=isp shutter_free=444ms saved=1153ms aspect=3:4
-photo 3: shot kind=isp shutter_free=469ms saved=984ms aspect=3:4
-rapid shots: 5/5 saved within 3844 ms of the first tap (taps 300 ms apart)
-  shot kind=isp shutter_free=539ms saved=764ms aspect=3:4
-  shot kind=isp shutter_free=484ms saved=714ms aspect=3:4
-  shot kind=isp shutter_free=699ms saved=1033ms aspect=3:4
-  shot kind=isp shutter_free=735ms saved=735ms aspect=3:4
-  shot kind=isp shutter_free=579ms saved=653ms aspect=3:4
-aspect 3:4: saved 1856x1392 (exif orientation 6), long/short 1.333 · shot kind=isp shutter_free=505ms saved=1356ms aspect=3:4
-aspect 9:16: saved 1280x720 (exif orientation 6), long/short 1.778 · shot kind=isp shutter_free=520ms saved=1483ms aspect=9:16
-aspect 1:1: saved 1392x1392 (exif orientation 6), long/short 1.000 · shot kind=isp shutter_free=615ms saved=1298ms aspect=1:1
-aspect Full: saved 1280x576 (exif orientation 6), long/short 2.222 · shot kind=isp shutter_free=454ms saved=1004ms aspect=Full
+photo 1: shot kind=isp shutter_free=661ms saved=1228ms aspect=3:4
+photo 2: shot kind=isp shutter_free=353ms saved=736ms aspect=3:4
+photo 3: shot kind=isp shutter_free=389ms saved=970ms aspect=3:4
+rapid shots: 5/5 saved within 2671 ms of the first tap (taps 300 ms apart)
+  shot kind=isp shutter_free=297ms saved=597ms aspect=3:4
+  shot kind=isp shutter_free=374ms saved=981ms aspect=3:4
+  shot kind=isp shutter_free=483ms saved=895ms aspect=3:4
+  shot kind=isp shutter_free=411ms saved=553ms aspect=3:4
+  shot kind=isp shutter_free=476ms saved=788ms aspect=3:4
+aspect 3:4: saved 1856x1392 (exif orientation 6), long/short 1.333 · shot kind=isp shutter_free=418ms saved=649ms aspect=3:4
+aspect 9:16: saved 1280x720 (exif orientation 6), long/short 1.778 · shot kind=isp shutter_free=425ms saved=438ms aspect=9:16
+aspect 1:1: saved 1392x1392 (exif orientation 6), long/short 1.000 · shot kind=isp shutter_free=294ms saved=746ms aspect=1:1
+aspect Full: saved 1280x576 (exif orientation 6), long/short 2.222 · shot kind=isp shutter_free=444ms saved=659ms aspect=Full
 frame rates offered (this camera): 15 fps, 24 fps, 25 fps, 30 fps
 bitrate: 150 Mb/s selected
-video: codec_name=h264 width=1280 height=720 avg_frame_rate=4725000/230281 bit_rate=271695 
-video file: 746550 bytes
+gyro: logging switched on
+video: codec_name=h264 width=1280 height=720 avg_frame_rate=57900/2659 bit_rate=502075 
+video file: 911304 bytes
 video request: record HD 30fps codec=H.264 encoder=c2.android.avc.encoder bitrate=150Mb/s (encoder max 12)
-night (multi-frame merge of the phone's frames): shot kind=night-merge shutter_free=2126ms saved=9774ms aspect=3:4
-night file: NIGHT_20261127_154749_536.jpg
-lumen raw merge: shot kind=raw-burst shutter_free=1261ms saved=32259ms aspect=3:4
-frames: 4950 rendered, janky 4837 (97.72%)
-frame time: 50th 65ms, 90th 105ms, 99th 150ms
+gyro log: gyro samples=887 rate=100Hz readout=33331us orientation=XYZ saved=true
+gyro: header: orientation=XYZ readout=33.332 ms video=VID_20261201_121808_547.mp4 vendor=Google id=sdk_gphone64_x86_64
+gyro: samples: 887 over 8.86 s = 100 Hz; first sample at -0.051 s from the first video frame; video 8.87 s
+gyro: injected rotation [0.5, -0.25, 1.0] rad/s found in 200 samples (0.44 - 2.43 s)
+gyro: accelerometer mid-clip: 0.00, 1.00, 0.08 g (|a| = 1.00 g)
+gyro: Gyroflow parser (telemetry-parser): camera='Google' model='sdk gphone64 x86 64' 887 gyro samples read, first 0.0 ms, last 8860.0 ms
+night (multi-frame merge of the phone's frames): shot kind=night-merge shutter_free=1726ms saved=6142ms aspect=3:4
+night file: NIGHT_20261201_121850_119.jpg
+lumen raw merge: shot kind=raw-burst shutter_free=1164ms saved=16498ms aspect=3:4
+frames: 5343 rendered, janky 5024 (94.03%)
+frame time: 50th 48ms, 90th 85ms, 99th 121ms
 ui thread blocked by camera calls: 0 times
-session rebuilds: 16, slowest 677ms
+session rebuilds: 15, slowest 473ms
 crashes: 0

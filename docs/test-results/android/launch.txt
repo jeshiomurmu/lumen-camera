@@ -2,8 +2,8 @@ Starting: Intent { cmp=app.lumen.camera/.MainActivity }
 Status: ok
 LaunchState: COLD
 Activity: app.lumen.camera/.MainActivity
-TotalTime: 2227
-WaitTime: 2285
+TotalTime: 1525
+WaitTime: 1527
 Complete
-running after launch: yes (pid 6782)
+running after launch: yes (pid 7695)
 running at the end: yes
