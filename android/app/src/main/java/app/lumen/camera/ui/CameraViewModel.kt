@@ -32,6 +32,7 @@ import app.lumen.camera.processing.SettingsStore
 import app.lumen.camera.storage.MediaSaver
 import app.lumen.camera.util.DeviceOrientation
 import app.lumen.camera.util.FrameAnalysis
+import app.lumen.camera.util.GyroLogger
 import app.lumen.camera.util.ThermalMonitor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -362,7 +363,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Gyro logging needs the raw, unstabilised picture: Gyroflow does the stabilising. */
     @Volatile private var gyroActive = false
-    private val gyro by lazy { app.lumen.camera.util.GyroLogger(ctx) }
+    private val gyro by lazy { GyroLogger(ctx) }
 
     private fun request(c: Controls) = c.copy(
         noiseReductionMode = _settings.value.ispNoiseReduction.takeIf { it >= 0 },
@@ -707,7 +708,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val name = recordName ?: return
         val first = rec.firstVideoMonoNs
         if (first < 0 || gyro.sampleCount == 0) { toast("No gyro data recorded"); return }
-        val clip = app.lumen.camera.util.GyroLogger.Clip(
+        val clip = GyroLogger.Clip(
             videoFileName = name,
             firstFrameMonoNs = first,
             sensorOrientation = caps.sensorOrientation,
@@ -720,7 +721,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         )
         val uri = withContext(Dispatchers.IO) { runCatching { gyro.save(ctx, clip) }.getOrNull() }
         perf("gyro samples=${gyro.sampleCount} rate=${gyro.rateHz().roundToInt()}Hz readout=${clip.readoutNs / 1000}us " +
-            "orientation=${app.lumen.camera.util.GyroLogger.imuOrientation(clip.sensorOrientation, clip.frontFacing)} saved=${uri != null}")
+            "orientation=${GyroLogger.imuOrientation(clip.sensorOrientation, clip.frontFacing)} saved=${uri != null}")
         toast(if (uri != null) "Gyro data saved to Download/Lumen" else "Could not save gyro data")
     }
 
