@@ -285,7 +285,13 @@ private fun LazyListScope.video(vm: CameraViewModel, ui: UiState, st: AppSetting
     toggle("hlg", "10-bit HDR (HLG)", if (caps?.supportsHlg == true) "Rec.2020 HLG" else "Not offered by this camera", st.tenBitHlg,
         caps?.supportsHlg == true) { v -> vm.updateSettings { it.copy(tenBitHlg = v) } }
     toggle("log", "Lumen Log (Pro Video)", "Flat curve for grading; LUT in General", st.logProfile) { v -> vm.updateSettings { it.copy(logProfile = v) } }
-    toggle("stab", "Stabilization", null, st.stabilization) { v -> vm.updateSettings { it.copy(stabilization = v) } }
+    toggle("stab", "Stabilization", if (st.gyroLog) "Turned off while gyro data is saved" else null, st.stabilization) { v ->
+        vm.updateSettings { it.copy(stabilization = v) }
+    }
+    toggle("gyro", "Save gyro data (Gyroflow)",
+        "Records motion with each clip (.gcsv in Download/Lumen) for stabilising later in Gyroflow", st.gyroLog) { v ->
+        vm.updateSettings { it.copy(gyroLog = v) }
+    }
     header("Audio")
     toggle("aud", "Record audio", null, st.recordAudio) { v -> vm.updateSettings { it.copy(recordAudio = v) } }
     choice("gain", "Input gain", listOf(-12, -6, 0, 6, 12, 18).map { (if (it > 0) "+$it dB" else "$it dB") to it }, st.audioGainDb) { v ->

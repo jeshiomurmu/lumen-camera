@@ -44,6 +44,10 @@ class VideoRecorder(
         val audioGainDb: Float = 0f,
     )
 
+    /** Time of the first video frame written, on System.nanoTime's clock (-1 until then). */
+    @Volatile var firstVideoMonoNs: Long = -1L
+        private set
+
     /** Latest peak level per channel in dBFS (-90 = silence), for the on-screen meters. */
     @Volatile var levelsDb: FloatArray = floatArrayOf(-90f, -90f)
         private set
@@ -187,6 +191,7 @@ class VideoRecorder(
                     if (buf != null && info.size > 0 && !isConfig) {
                         var ns = info.presentationTimeUs * 1000L
                         if (cameraTimestampRealtime) ns -= realtimeToMonoNs
+                        if (firstVideoMonoNs < 0) firstVideoMonoNs = ns
                         write(true, buf, info, ns)
                     }
                     video.releaseOutputBuffer(idx, false)

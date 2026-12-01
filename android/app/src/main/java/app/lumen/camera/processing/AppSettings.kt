@@ -62,6 +62,7 @@ data class AppSettings(
     val audioMeters: Boolean = true,
     val timecodeTod: Boolean = false,     // false: record run, true: time of day
     val lockWbOnRecord: Boolean = true,
+    val gyroLog: Boolean = false,         // save gyro + accelerometer (.gcsv) for Gyroflow
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("schema", SCHEMA)
@@ -79,6 +80,7 @@ data class AppSettings(
         put("shutterAngle", shutterAngle); put("antibanding", antibanding); put("frameGuide", frameGuide.toDouble())
         put("safeArea", safeArea); put("falseColor", falseColor); put("audioGainDb", audioGainDb)
         put("audioMeters", audioMeters); put("timecodeTod", timecodeTod); put("lockWbOnRecord", lockWbOnRecord)
+        put("gyroLog", gyroLog)
     }
 
     companion object {
@@ -133,6 +135,7 @@ data class AppSettings(
                 audioMeters = o.optBoolean("audioMeters", d.audioMeters),
                 timecodeTod = o.optBoolean("timecodeTod", d.timecodeTod),
                 lockWbOnRecord = o.optBoolean("lockWbOnRecord", d.lockWbOnRecord),
+                gyroLog = o.optBoolean("gyroLog", d.gyroLog),
             )
         }
     }

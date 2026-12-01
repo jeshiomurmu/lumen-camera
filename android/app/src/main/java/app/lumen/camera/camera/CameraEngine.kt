@@ -78,6 +78,9 @@ class CameraEngine(context: Context) {
     /** Full-size processed frames for burst merging on phones without RAW. */
     var yuvReader: ImageReader? = null
         private set
+    /** Rolling-shutter readout of the latest frame (ns), for gyro logs. */
+    @Volatile var rollingShutterSkewNs: Long = 0L
+        private set
     /** Flicker-free exposure: 0 = auto, 50 / 60 Hz mains. */
     var antibanding: Int = 0
     var kind = SessionKind.NONE
@@ -480,6 +483,7 @@ class CameraEngine(context: Context) {
     private val repeatingCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
             lastResult = result
+            result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW)?.let { if (it > 0) rollingShutterSkewNs = it }
             val now = System.currentTimeMillis()
             if (now - lastLiveUpdate < 150) return
             lastLiveUpdate = now

@@ -203,7 +203,8 @@ private fun StatusLine(vm: CameraViewModel, ui: UiState) {
         }
         if (ui.recording) {
             val rec by vm.record.collectAsStateWithLifecycle()
-            InfoText("●  %02d:%02d".format(rec.seconds / 60, rec.seconds % 60), Modifier.padding(top = 4.dp), LumenColors.Record)
+            InfoText("●  %02d:%02d".format(rec.seconds / 60, rec.seconds % 60) + if (ui.gyroRecording) "   GYRO" else "",
+                Modifier.padding(top = 4.dp), LumenColors.Record)
         }
         if (ui.night) InfoText("Night", Modifier.padding(top = 4.dp), LumenColors.Accent)
         if (ui.extension != null) InfoText("Device ${CameraCaps.extensionName(ui.extension)}", Modifier.padding(top = 4.dp))

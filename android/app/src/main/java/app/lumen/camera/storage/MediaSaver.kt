@@ -57,6 +57,13 @@ object MediaSaver {
         return uri
     }
 
+    /** File name of a MediaStore item (e.g. VID_20261201_101500_123.mp4). */
+    fun displayName(context: Context, uri: Uri): String? = try {
+        context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } catch (_: Exception) { null }
+
     /** Centred crop rectangle with the given long/short side ratio (1 = square). */
     fun cropRect(w: Int, h: Int, longOverShort: Float): android.graphics.Rect {
         val long = maxOf(w, h)

@@ -158,6 +158,10 @@ tapd "Setting Frame rate"; sleep 1
 tapd "Setting Bitrate" && sleep 1.5 && shot settings-bitrate
 tapd "Option 150 Mb/s" && log "bitrate: 150 Mb/s selected" || log "bitrate: 150 option missing"
 sleep 1
+# gyro logging for Gyroflow (row may be below the fold)
+tapd "Setting Save gyro data (Gyroflow)" || { adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 3 / 10)) 300; sleep 1; tapd "Setting Save gyro data (Gyroflow)"; } \
+  && log "gyro: logging switched on" || log "gyro: toggle not found"
+sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 2
 dismiss
@@ -166,7 +170,12 @@ dismiss
 tapd "Mode VIDEO"; sleep 4
 shot video
 M0=$(count mp4)
-shutter; sleep 6; shot recording; shutter
+INJ="0.5:-0.25:1.0"
+shutter; sleep 2
+# known motion into the emulator's virtual gyroscope for ~2 s, then still again
+adb emu sensor set gyroscope $INJ > /dev/null 2>&1 || log "gyro: could not inject emulator motion"
+sleep 2; adb emu sensor set gyroscope 0:0:0 > /dev/null 2>&1
+sleep 2; shot recording; shutter
 r=$(wait_new mp4 "$M0")
 v=$(newest mp4)
 if [ -n "$v" ] && [ "$r" != timeout ]; then
@@ -177,6 +186,18 @@ if [ -n "$v" ] && [ "$r" != timeout ]; then
   fi
   log "video file: $(stat -c %s "$R/video.mp4") bytes"
   log "video request: $(adb logcat -d -s LumenPerf:I | grep ' record ' | tail -1 | sed 's/.*LumenPerf: //')"
+  sleep 2
+  log "gyro log: $(adb logcat -d -s LumenPerf:I | grep ' gyro ' | tail -1 | sed 's/.*LumenPerf: //')"
+  G=$(adb shell "ls -t /sdcard/Download/Lumen 2>/dev/null" | tr -d '\r' | grep '\.gcsv$' | head -1)
+  if [ -n "$G" ]; then
+    adb pull "/sdcard/Download/Lumen/$G" "$R/gyro.gcsv" > /dev/null
+    DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$R/video.mp4" 2>/dev/null || echo 0)
+    pip install -q telemetry-parser > /dev/null 2>&1 || true
+    python3 $T/check_gcsv.py "$R/gyro.gcsv" "${DUR:-0}" "$INJ" | sed 's/^/gyro: /' | tee -a "$F"
+    head -c 600 "$R/gyro.gcsv" > "$R/gyro-head.txt"; rm -f "$R/gyro.gcsv"
+  else
+    log "gyro: NO .gcsv FILE"
+  fi
 else
   log "video: NO FILE"
 fi

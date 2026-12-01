@@ -113,6 +113,7 @@ data class UiState(
     /** Increments on every shutter press (drives the capture blink). */
     val shutterTick: Int = 0,
     val showAspectPicker: Boolean = false,
+    val gyroRecording: Boolean = false,
 )
 
 enum class Sheet { NONE, SETTINGS, HARDWARE, MORE, PRESETS }
@@ -355,15 +356,21 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     // ---- controls ---------------------------------------------------------------------------
     fun setControls(c: Controls) {
         _ui.update { it.copy(controls = c) }
-        val req = c.copy(
-            noiseReductionMode = _settings.value.ispNoiseReduction.takeIf { it >= 0 },
-            edgeMode = _settings.value.ispSharpening.takeIf { it >= 0 },
-            ois = c.ois,
-            logCurve = _ui.value.mode == Mode.PRO_VIDEO && _settings.value.logProfile,
-            videoStabilization = _settings.value.stabilization,
-        )
+        val req = request(c)
         viewModelScope.launch(cam) { engine.applyControls(req) }
     }
+
+    /** Gyro logging needs the raw, unstabilised picture: Gyroflow does the stabilising. */
+    @Volatile private var gyroActive = false
+    private val gyro by lazy { app.lumen.camera.util.GyroLogger(ctx) }
+
+    private fun request(c: Controls) = c.copy(
+        noiseReductionMode = _settings.value.ispNoiseReduction.takeIf { it >= 0 },
+        edgeMode = _settings.value.ispSharpening.takeIf { it >= 0 },
+        ois = c.ois && !gyroActive,
+        logCurve = _ui.value.mode == Mode.PRO_VIDEO && _settings.value.logProfile,
+        videoStabilization = _settings.value.stabilization && !gyroActive,
+    )
 
     fun selectProParam(p: ProParam?) = _ui.update { it.copy(proParam = if (it.proParam == p) null else p) }
 
@@ -646,15 +653,21 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                         make(bitrate)
                     }
                     val pv = if (vm.highSpeed) vm.size else _ui.value.previewSize
+                    gyroActive = st.gyroLog && gyro.available
+                    if (st.gyroLog && !gyro.available) toast("This phone has no gyroscope")
+                    // stabilisation state must be right from the first recorded frame
+                    engine.applyControls(request(_ui.value.controls.copy(fps = vm.fps)))
                     engine.startVideoSession(tex, pv, rec.inputSurface, vm, hlg)
+                    if (gyroActive) gyro.start()
                     // lock white balance for the take so colour doesn't drift mid-shot
                     setControls(_ui.value.controls.copy(fps = vm.fps, awbLock = st.lockWbOnRecord && _ui.value.controls.wbKelvin == null))
                     rec.start()
                     recorder = rec
                     recordFd = pfd
                     recordUri = uri
-                    _ui.update { it.copy(recording = true) }
+                    _ui.update { it.copy(recording = true, gyroRecording = gyroActive) }
                     _record.value = RecordInfo()
+                    recordName = MediaSaver.displayName(ctx, uri)
                     toast("${enc.codec.label} · ${bitrate / 1_000_000} Mb/s" + if (hlg) " · 10-bit HLG" else "")
                     perf("record ${vm.label} codec=${enc.codec.label} encoder=${enc.name} bitrate=${bitrate / 1_000_000}Mb/s (encoder max ${enc.maxBitrate / 1_000_000})")
                     val startMs = android.os.SystemClock.elapsedRealtime()
@@ -675,6 +688,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 } catch (e: Exception) {
+                    if (gyroActive) { gyro.stop(); gyroActive = false }
                     pfd.close()
                     MediaSaver.delete(ctx, uri)
                     toast("Recording failed: ${e.message}")
@@ -684,6 +698,31 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun perf(msg: String) = android.util.Log.i("LumenPerf", msg)
+
+    private var recordName: String? = null
+
+    private suspend fun saveGyro(rec: VideoRecorder) {
+        val caps = engine.caps ?: return
+        val vm = _ui.value.selectedVideo ?: return
+        val name = recordName ?: return
+        val first = rec.firstVideoMonoNs
+        if (first < 0 || gyro.sampleCount == 0) { toast("No gyro data recorded"); return }
+        val clip = app.lumen.camera.util.GyroLogger.Clip(
+            videoFileName = name,
+            firstFrameMonoNs = first,
+            sensorOrientation = caps.sensorOrientation,
+            frontFacing = caps.facing == android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT,
+            readoutNs = engine.rollingShutterSkewNs,
+            focalLengthMm = caps.focalLengths.first(),
+            sensorWidthMm = caps.physicalSize?.width ?: 0f,
+            sensorHeightMm = caps.physicalSize?.height ?: 0f,
+            width = vm.size.width, height = vm.size.height, fps = vm.fps,
+        )
+        val uri = withContext(Dispatchers.IO) { runCatching { gyro.save(ctx, clip) }.getOrNull() }
+        perf("gyro samples=${gyro.sampleCount} rate=${gyro.rateHz().roundToInt()}Hz readout=${clip.readoutNs / 1000}us " +
+            "orientation=${app.lumen.camera.util.GyroLogger.imuOrientation(clip.sensorOrientation, clip.frontFacing)} saved=${uri != null}")
+        toast(if (uri != null) "Gyro data saved to Download/Lumen" else "Could not save gyro data")
+    }
 
     private fun timecode(h: Int, m: Int, s: Int, f: Int) = "%02d:%02d:%02d:%02d".format(h, m, s, f)
 
@@ -700,7 +739,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         recordJob?.cancel()
         val rec = recorder ?: return
         recorder = null
-        _ui.update { it.copy(recording = false, busy = true, busyText = "Saving video") }
+        _ui.update { it.copy(recording = false, busy = true, busyText = "Saving video", gyroRecording = false) }
+        val logging = gyroActive
+        if (logging) gyro.stop()
         _record.value = RecordInfo()
         if (_ui.value.controls.awbLock) setControls(_ui.value.controls.copy(awbLock = false))
         viewModelScope.launch(cam) {
@@ -709,6 +750,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                     try { rec.stop() } catch (_: Exception) {}
                     recordFd?.close()
                     recordFd = null
+                }
+                if (logging) {
+                    gyroActive = false
+                    saveGyro(rec)
                 }
                 val uri = recordUri
                 recordUri = null
