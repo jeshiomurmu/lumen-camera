@@ -85,6 +85,8 @@ struct StatusPill: View {
             .background(Capsule().fill(bg))
             .overlay(Capsule().stroke(.white.opacity(active || filled != nil ? 0 : 0.75), lineWidth: 1))
             .shadow(color: .black.opacity(active || filled != nil ? 0 : 0.35), radius: 2)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         if let action {
             Button { Haptics.tap(); action() } label: { pill }
                 .buttonStyle(PressableStyle())
@@ -132,6 +134,7 @@ struct ControlStrip: View {
                                 .lineLimit(1)
                         }
                         .frame(minWidth: 56)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle())
                     .accessibilityLabel("Control \(it.control.rawValue)")
@@ -170,6 +173,7 @@ struct ChoiceRow<T: Hashable>: View {
                             .background {
                                 if sel { Capsule().fill(LumenColors.accent).matchedGeometryEffect(id: "sel", in: ns) }
                             }
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(PressableStyle(scale: 0.95))
                     .accessibilityLabel("\(labelPrefix) \(opt.0)")

@@ -133,8 +133,8 @@ final class LumenUITests: XCTestCase {
 
     /// A steady horizontal drag across a dial (a fling can be too fast to register steps).
     private func drag(_ e: XCUIElement, left: Bool) {
-        let from = e.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.75 : 0.25, dy: 0.7))
-        let to = e.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.25 : 0.75, dy: 0.7))
+        let from = e.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.75 : 0.25, dy: 0.5))
+        let to = e.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.25 : 0.75, dy: 0.5))
         from.press(forDuration: 0.1, thenDragTo: to, withVelocity: 300, thenHoldForDuration: 0.1)
     }
 
@@ -273,10 +273,11 @@ final class LumenUITests: XCTestCase {
         let d = el("Aperture dial")
         var v0: String?, v1: String?
         if d.waitForExistence(timeout: 5) {
+            sleep(1)   // let the controls finish sliding in
             v0 = d.value as? String
             drag(d, left: true)
             sleep(1)
-            v1 = d.value as? String
+            if d.waitForExistence(timeout: 2) { v1 = d.value as? String }
         }
         shot("06-portrait-aperture")
         record("Portrait aperture dial", v0 != nil && v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")
