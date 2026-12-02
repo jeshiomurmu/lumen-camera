@@ -26,6 +26,9 @@ PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
 PASS  Portrait ƒ pill opens the aperture dial
+PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
+PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
+PASS  Pro preset saved
 PASS  Settings opens
 PASS  Bitrate 150 Mb/s offered
 PASS  Bitrate 150 Mb/s selected

@@ -28,6 +28,9 @@ PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
 PASS  Portrait ƒ pill opens the aperture dial
+PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
+PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
+PASS  Pro preset saved
 PASS  Settings opens
 PASS  Bitrate 150 Mb/s offered
 PASS  Bitrate 150 Mb/s selected
@@ -41,7 +44,7 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      small: 	 Executed 6 tests, with 1 failure (0 unexpected) in 378.816 (378.841) seconds
+      small: 	 Executed 6 tests, with 0 failures (0 unexpected) in 496.979 (496.991) seconds
 --- large (Lumen-large) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
@@ -87,7 +90,7 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 567.224 (567.241) seconds
+      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 549.814 (549.833) seconds
 --- ipad (Lumen-ipad) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
@@ -95,7 +98,7 @@ PASS  Top bar: controls chevron
 PASS  Gallery button
 PASS  Mode carousel
 PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
-FAIL  Shutter without a camera explains itself
+PASS  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
 PASS  Mode: pro — Pro ISO shown
@@ -116,7 +119,7 @@ PASS  Timer 3 s
 PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
-FAIL  Portrait ƒ pill opens the aperture dial
+PASS  Portrait ƒ pill opens the aperture dial
 PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
 PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
 PASS  Pro preset saved
@@ -133,6 +136,6 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      ipad: 	 Executed 6 tests, with 2 failures (0 unexpected) in 586.017 (586.031) seconds
+      ipad: 	 Executed 6 tests, with 0 failures (0 unexpected) in 610.401 (610.410) seconds
 
-SUMMARY: 128 passed, 2 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)
+SUMMARY: 133 passed, 0 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)
