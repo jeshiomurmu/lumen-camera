@@ -1,3 +1,2 @@
-2026-12-02 06:32:29.102887+0000 LumenCameraUITests-Runner[59610:169530] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
-2026-12-02 06:32:29.144990+0000 LumenCameraUITests-Runner[59610:169530] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+line 39: error: -[LumenCameraUITests.LumenUITests test1_LaunchAndCameraScreen] : XCTAssertTrue failed - Shutter without a camera explains itself 
 line 39: error: -[LumenCameraUITests.LumenUITests test4_PortraitAndPro] : XCTAssertTrue failed - Portrait ƒ pill opens the aperture dial 

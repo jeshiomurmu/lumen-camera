@@ -41,7 +41,7 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      small: 	 Executed 6 tests, with 1 failure (0 unexpected) in 419.865 (419.874) seconds
+      small: 	 Executed 6 tests, with 1 failure (0 unexpected) in 378.816 (378.841) seconds
 --- large (Lumen-large) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
@@ -87,7 +87,7 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 464.584 (464.596) seconds
+      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 567.224 (567.241) seconds
 --- ipad (Lumen-ipad) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
@@ -95,7 +95,7 @@ PASS  Top bar: controls chevron
 PASS  Gallery button
 PASS  Mode carousel
 PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
-PASS  Shutter without a camera explains itself
+FAIL  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
 PASS  Mode: pro — Pro ISO shown
@@ -133,6 +133,6 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      ipad: 	 Executed 6 tests, with 1 failure (0 unexpected) in 501.418 (501.426) seconds
+      ipad: 	 Executed 6 tests, with 2 failures (0 unexpected) in 586.017 (586.031) seconds
 
-SUMMARY: 129 passed, 1 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)
+SUMMARY: 128 passed, 2 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)

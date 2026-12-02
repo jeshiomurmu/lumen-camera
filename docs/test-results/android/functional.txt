@@ -1,62 +1,62 @@
 PASS  Imaging core tests — 109 checks passed, 0 failed
-PASS  Launch — cold start 2726 ms
+PASS  Launch — cold start 2139 ms
 PASS  Resume — camera session reopened (2 sessions)
 PASS  Settings: pick a value — Photo > Engine > Phone processing
-      photo 1: shot kind=isp shutter_free=1207ms saved=2754ms aspect=3:4
-      photo 2: shot kind=isp shutter_free=517ms saved=634ms aspect=3:4
-      photo 3: shot kind=isp shutter_free=360ms saved=868ms aspect=3:4
-PASS  Photo (instant) — shutter_free=360ms saved=868ms
-PASS  Rapid shots — 5/5 saved within 4557 ms
+      photo 1: shot kind=isp shutter_free=610ms saved=1007ms aspect=3:4
+      photo 2: shot kind=isp shutter_free=331ms saved=605ms aspect=3:4
+      photo 3: shot kind=isp shutter_free=331ms saved=1503ms aspect=3:4
+PASS  Photo (instant) — shutter_free=331ms saved=1503ms
+PASS  Rapid shots — 5/5 saved within 2775 ms
 PASS  Aspect 3:4 — saved 1856x1392 (long/short 1.333)
 PASS  Aspect 9:16 — saved 1280x720 (long/short 1.778)
 PASS  Aspect 1:1 — saved 1392x1392 (long/short 1.000)
 PASS  Aspect Full — saved 1280x576 (long/short 2.222)
 PASS  Exposure dial — state ev=1
-PASS  Self-timer 3 s — photo taken after 3946 ms
+PASS  Self-timer 3 s — photo taken after 4423 ms
 N/A   Look (live colour effect) — emulated camera offers no colour effects
 PASS  Flash / torch — state flash=TORCH
-FAIL  Night (multi-frame) —  state night=true
+PASS  Night (multi-frame) — shot kind=night-merge shutter_free=1592ms saved=3025ms aspect=3:4 · night captured=8/8 1454ms
 PASS  Tap to focus — state focus=tap 0.50,0.48
 PASS  Exposure slider (drag after tap) — state ev=4
 PASS  AE/AF lock (long press) — state focus=lock 0.50,0.48
       zoom stops: 1 2 4
 PASS  Zoom lens pills — state zoomStop=2
-PASS  Zoom wheel (drag) — state zoom=1.03
+PASS  Zoom wheel (drag) — state zoom=1.01
 N/A   Pinch zoom — adb cannot send two-finger gestures (pinch is wired to the same zoom call)
 PASS  Swipe viewfinder to change mode — state mode=VIDEO
 PASS  Portrait aperture dial — state aperture=2.2
-PASS  Portrait (segmentation + background blur) — portrait 1392x1856 f/2.0 segment=5995ms blur=6301ms coverage=0.000 · PORTRAIT_20261202_062458_273.jpg
+PASS  Portrait (segmentation + background blur) — portrait 1392x1856 f/2.0 segment=1174ms blur=946ms coverage=0.000 · PORTRAIT_20261202_065418_874.jpg
 PASS  Pro: EV — state ev=1
 PASS  Pro: ISO — state pro iso=100 shutter=null wb=null focus=null
-PASS  Pro: shutter — state pro iso=125 shutter=62500 wb=null focus=null
-PASS  Pro: manual focus — state pro iso=125 shutter=62500 wb=null focus=0.0
-PASS  Pro: white balance — state pro iso=125 shutter=62500 wb=2000 focus=0.41666666
-PASS  Pro photo — shot kind=isp shutter_free=579ms saved=971ms aspect=3:4
+PASS  Pro: shutter — state pro iso=160 shutter=41666 wb=null focus=null
+PASS  Pro: manual focus — state pro iso=160 shutter=83333 wb=null focus=0.0
+PASS  Pro: white balance — state pro iso=160 shutter=83333 wb=2000 focus=0.8333333
+PASS  Pro photo — shot kind=isp shutter_free=282ms saved=445ms aspect=3:4
 PASS  Pro presets sheet — opens
-PASS  Night sky (astro stack) — shot kind=astro-stack shutter_free=5785ms saved=5785ms aspect=3:4
+PASS  Night sky (astro stack) — shot kind=astro-stack shutter_free=3998ms saved=3998ms aspect=3:4
 PASS  Frame-rate list (all camera rates) — 15 fps, 24 fps, 25 fps, 30 fps
 PASS  Bitrate up to 150 Mb/s — selected
 PASS  Video quick format pills — resolution + fps pills shown
-PASS  Video recording — codec_name=h264 width=1280 height=720 avg_frame_rate=24000/1441 bit_rate=404610  · request: record HD 30fps codec=H.264 encoder=c2.android.avc.encoder bitrate=150Mb/s (encoder max 12)
-      header: orientation=XYZ readout=33.332 ms video=VID_20261202_062941_214.mp4 vendor=Google id=sdk_gphone64_x86_64
-      samples: 1001 over 10.00 s = 100 Hz; first sample at -0.016 s from the first video frame; video 11.53 s
-      injected rotation [0.5, -0.25, 1.0] rad/s found in 201 samples (2.60 - 4.60 s)
+PASS  Video recording — codec_name=h264 width=1280 height=720 avg_frame_rate=2360000/90089 bit_rate=563918  · request: record HD 30fps codec=H.264 encoder=c2.android.avc.encoder bitrate=150Mb/s (encoder max 12)
+      header: orientation=XYZ readout=33.332 ms video=VID_20261202_065729_944.mp4 vendor=Google id=sdk_gphone64_x86_64
+      samples: 901 over 9.00 s = 100 Hz; first sample at -0.045 s from the first video frame; video 9.01 s
+      injected rotation [0.5, -0.25, 1.0] rad/s found in 204 samples (2.08 - 4.11 s)
       accelerometer mid-clip: 0.00, 1.00, 0.08 g (|a| = 1.00 g)
-      Gyroflow parser (telemetry-parser): camera='Google' model='sdk gphone64 x86 64' 1001 gyro samples read, first 0.0 ms, last 10000.0 ms
-PASS  Gyro data (Gyroflow .gcsv) — samples: 1001 over 10.00 s = 100 Hz; first sample at -0.016 s from the first video frame; video 11.53 s
+      Gyroflow parser (telemetry-parser): camera='Google' model='sdk gphone64 x86 64' 901 gyro samples read, first 0.0 ms, last 9000.0 ms
+PASS  Gyro data (Gyroflow .gcsv) — samples: 901 over 9.00 s = 100 Hz; first sample at -0.045 s from the first video frame; video 9.01 s
 PASS  Pro Video controls — shown
 PASS  Switch camera (front) — front photo: kind=isp
 PASS  Gallery opens — in-app viewer
 PASS  Gallery details (EXIF) — shown
 PASS  Gallery grid — 18 thumbnails on screen
-PASS  Gallery delete — 18 → 17 files
+PASS  Gallery delete — 19 → 18 files
 PASS  Gallery close — back to camera
 PASS  Settings pages — 10/10 sections open and return
-      frames: 19518 rendered, janky 19321 (98.99%), 50th 73ms, 90th 109ms
+      frames: 16797 rendered, janky 14745 (87.78%), 50th 34ms, 90th 57ms
 PASS  UI thread never blocked by the camera — 0 stalls
 PASS  Layout: small phone (360×640 dp) — camera controls reachable
 PASS  Layout: tablet portrait (800×1280 dp) — ok
 PASS  Layout: tablet landscape (side rail) — ok
 PASS  No crashes — 0 fatal exceptions in the whole run
 
-SUMMARY: 47 passed, 1 failed, 2 not applicable on the emulator
+SUMMARY: 48 passed, 0 failed, 2 not applicable on the emulator
