@@ -1,5 +1,5 @@
 runtime: com.apple.CoreSimulator.SimRuntime.iOS-26-5
 host: Apple M1 (Virtual) · cpus: 3 · Xcode 26.6
-device (small): small · iPhone-SE
-device (large): large · iPhone-11-Pro-Max
+device (small): small · iPhone-SE-3rd-generation
+device (large): large · iPhone-17-Pro-Max
 device (ipad): ipad · iPad-Pro-13-inch-M4-8GB

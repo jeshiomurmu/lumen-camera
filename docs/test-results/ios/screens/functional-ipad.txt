@@ -4,14 +4,17 @@ PASS  Top bar: controls chevron
 PASS  Gallery button
 PASS  Mode carousel
 PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
-PASS  Shutter without a camera explains itself
-FAIL  Mode: video — Video resolution shown
+FAIL  Shutter without a camera explains itself
+PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
-FAIL  Mode: pro — Pro ISO shown
+PASS  Mode: pro — Pro ISO shown
 PASS  Mode: night-sky — Night sky frames shown
-FAIL  Mode: pro-video — Pro SPEED shown
+PASS  Mode: pro-video — Pro SPEED shown
 PASS  Mode: photo — Show controls shown
-FAIL  Video shutter is a record button — Take photo
+FAIL  Tap a mode name on the carousel — PHOTO → VIDEO
+PASS  Video shutter is a record button — Record
+PASS  Video frame-rate pill cycles — Video frame rate
+PASS  Swipe to change mode — PHOTO → VIDEO
 PASS  Controls strip opens
 PASS  Aspect 9:16
 PASS  Aspect 1:1
@@ -24,7 +27,14 @@ PASS  Controls strip closes
 PASS  Zoom pill
 PASS  Settings opens
 PASS  Bitrate 150 Mb/s offered
-FAIL  Settings pages — 2/9 opened
+PASS  Bitrate 150 Mb/s selected
+PASS  Settings toggle (Grid) — 1 → 0
+PASS  Settings pages — 9/9 opened
 PASS  Settings closes
 PASS  Gallery opens
-FAIL  Gallery shows Lumen's saved photos — empty
+PASS  Gallery shows Lumen's saved photos — 3 test images saved through the app
+PASS  Gallery swipe to the previous photo
+PASS  Gallery details
+PASS  Gallery grid
+PASS  Gallery delete — one of 3 removed
+PASS  Gallery closes
