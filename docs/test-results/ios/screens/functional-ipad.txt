@@ -1,3 +1,10 @@
+PASS  Launch: camera screen — shutter, top bar and modes shown
+PASS  Top bar: settings
+PASS  Top bar: controls chevron
+PASS  Gallery button
+PASS  Mode carousel
+PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
+PASS  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
 PASS  Mode: pro — Pro ISO shown

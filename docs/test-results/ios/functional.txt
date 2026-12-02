@@ -44,27 +44,15 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      small: 	 Executed 6 tests, with 0 failures (0 unexpected) in 422.099 (422.121) seconds
+      small: 	 Executed 7 tests, with 1 failure (0 unexpected) in 545.958 (545.991) seconds
 --- large (Lumen-large) ---
-PASS  Portrait ƒ pill opens the aperture dial
-PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
-PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
-PASS  Pro preset saved
-PASS  Settings opens
-PASS  Bitrate 150 Mb/s offered
-PASS  Bitrate 150 Mb/s selected
-PASS  Settings toggle (Grid) — 1 → 0
-PASS  Settings pages — 9/9 opened
-PASS  Settings closes
-PASS  Gallery opens
-PASS  Gallery shows Lumen's saved photos — 3 test images saved through the app
-PASS  Gallery swipe to the previous photo
-PASS  Gallery details
-PASS  Gallery grid
-PASS  Gallery delete — one of 3 removed
-PASS  Gallery closes
-      large: 	 Executed 6 tests, with 3 failures (0 unexpected) in 355.416 (355.437) seconds
---- ipad (Lumen-ipad) ---
+PASS  Launch: camera screen — shutter, top bar and modes shown
+PASS  Top bar: settings
+PASS  Top bar: controls chevron
+PASS  Gallery button
+PASS  Mode carousel
+PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
+PASS  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
 PASS  Mode: pro — Pro ISO shown
@@ -102,6 +90,52 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      ipad: 	 Executed 6 tests, with 1 failure (0 unexpected) in 574.026 (574.041) seconds
+      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 618.308 (618.329) seconds
+--- ipad (Lumen-ipad) ---
+PASS  Launch: camera screen — shutter, top bar and modes shown
+PASS  Top bar: settings
+PASS  Top bar: controls chevron
+PASS  Gallery button
+PASS  Mode carousel
+PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
+PASS  Shutter without a camera explains itself
+PASS  Mode: video — Video resolution shown
+PASS  Mode: portrait — Portrait aperture shown
+PASS  Mode: pro — Pro ISO shown
+PASS  Mode: night-sky — Night sky frames shown
+PASS  Mode: pro-video — Pro SPEED shown
+PASS  Mode: photo — Show controls shown
+PASS  Tap a mode name on the carousel — PHOTO → VIDEO
+PASS  Video shutter is a record button — Record
+PASS  Video frame-rate pill cycles — Video frame rate
+PASS  Swipe to change mode — PHOTO → VIDEO
+PASS  Controls strip opens
+PASS  Aspect 9:16
+PASS  Aspect 1:1
+PASS  Aspect Full
+PASS  Aspect 3:4
+PASS  Exposure dial — +0.0 → +2.0
+PASS  Timer 3 s
+PASS  Night on/off
+PASS  Controls strip closes
+PASS  Zoom pill
+PASS  Portrait ƒ pill opens the aperture dial
+PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
+PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
+PASS  Pro preset saved
+PASS  Settings opens
+PASS  Bitrate 150 Mb/s offered
+PASS  Bitrate 150 Mb/s selected
+PASS  Settings toggle (Grid) — 1 → 0
+PASS  Settings pages — 9/9 opened
+PASS  Settings closes
+PASS  Gallery opens
+PASS  Gallery shows Lumen's saved photos — 3 test images saved through the app
+PASS  Gallery swipe to the previous photo
+PASS  Gallery details
+PASS  Gallery grid
+PASS  Gallery delete — one of 3 removed
+PASS  Gallery closes
+      ipad: 	 Executed 7 tests, with 1 failure (0 unexpected) in 588.465 (588.494) seconds
 
-SUMMARY: 99 passed, 0 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)
+SUMMARY: 133 passed, 0 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)
