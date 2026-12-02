@@ -23,7 +23,7 @@ enum QuickControl: String, CaseIterable, Identifiable {
 
 /// Tap-to-focus state: where (in preview points), whether AE/AF is locked, and an epoch so a
 /// new tap restarts the indicator's animation.
-struct FocusState: Equatable {
+struct FocusPoint: Equatable {
     let point: CGPoint
     let locked: Bool
     let epoch: Int
@@ -76,7 +76,7 @@ final class CameraViewModel: ObservableObject {
     @Published var analysis: FrameAnalysis?
     @Published var config: CameraService.ConfigResult?
     @Published var hardwareRows: [(String, String)] = []
-    @Published var focus: FocusState?
+    @Published var focus: FocusPoint?
     @Published var controlsOpen = false
     @Published var quick: QuickControl?
     @Published var sessionEpoch = 0
@@ -426,7 +426,7 @@ final class CameraViewModel: ObservableObject {
         let keep = mode.isPro && controls.manualExposure
         service.focus(atLayerPoint: p, keepManualExposure: keep, lock: lock)
         focusEpoch += 1
-        focus = FocusState(point: p, locked: lock, epoch: focusEpoch)
+        focus = FocusPoint(point: p, locked: lock, epoch: focusEpoch)
         focusTask?.cancel()
         guard !lock else { return }
         let epoch = focusEpoch
@@ -465,7 +465,7 @@ final class CameraViewModel: ObservableObject {
     }
 
     /// Keeps the indicator up while the user is still adjusting it.
-    private func placeFocusKeepAlive(_ f: FocusState) {
+    private func placeFocusKeepAlive(_ f: FocusPoint) {
         focusTask?.cancel()
         let epoch = f.epoch
         focusTask = Task { [weak self] in

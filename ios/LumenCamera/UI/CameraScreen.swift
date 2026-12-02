@@ -31,7 +31,7 @@ struct CameraScreen: View {
         }
         .ignoresSafeArea()
         .sheet(isPresented: sheetBinding([.settings, .hardware, .more])) {
-            SettingsView(vm: vm, start: vm.sheet == .hardware ? .hardware : (vm.sheet == .more ? .lenses : nil)) { vm.sheet = nil }
+            SettingsView(vm: vm, start: settingsStart) { vm.sheet = nil }
                 .presentationBackground(Color.black)
                 .preferredColorScheme(.dark)
         }
@@ -55,6 +55,14 @@ struct CameraScreen: View {
             withAnimation(.easeOut(duration: 0.16)) { blink = 0 }
         }
         .onChange(of: vm.sheet) { old, new in if old == .gallery && new == nil { vm.refreshThumbnail() } }
+    }
+
+    private var settingsStart: SettingsPage? {
+        switch vm.sheet {
+        case .hardware: return SettingsPage.hardware
+        case .more: return SettingsPage.lenses
+        default: return nil
+        }
     }
 
     private func sheetBinding(_ kinds: Set<Sheet>) -> Binding<Bool> {
@@ -358,6 +366,52 @@ struct CameraScreen: View {
 
     // MARK: - quick controls
 
+    private func flashOptions() -> [(String, FlashMode)] {
+        if vm.mode.isVideo { return [("Off", .off), ("Torch", .torch)] }
+        let hasFlash = !(vm.config?.flashModes.isEmpty ?? true)
+        var list: [(String, FlashMode)] = [("Off", .off)]
+        if hasFlash { list += [("Auto", .auto), ("On", .on)] }
+        if vm.config?.hasTorch == true { list.append(("Torch", .torch)) }
+        return list
+    }
+
+    private func evStops() -> [Float] {
+        let r: ClosedRange<Float> = vm.config?.evRange ?? (-2.0)...2.0
+        let lo = max(-4, r.lowerBound), hi = min(4, r.upperBound)
+        var list: [Float] = []
+        var v = (lo * 3).rounded(.up) / 3
+        while v <= hi + 0.001 { list.append(v); v += 1.0 / 3.0 }
+        return list
+    }
+
+    private func evIndex(_ list: [Float]) -> Int {
+        list.firstIndex { abs($0 - vm.controls.ev) < 0.17 } ?? list.count / 2
+    }
+
+    private func sizeKey(_ m: VideoModeOption) -> String { "\(m.width)x\(m.height)" }
+
+    /// The four largest video sizes as (label, key).
+    private func formatSizes() -> [(String, String)] {
+        var seen = Set<String>()
+        var list: [VideoModeOption] = []
+        for m in vm.videoModes where !seen.contains(sizeKey(m)) {
+            seen.insert(sizeKey(m))
+            list.append(m)
+        }
+        list.sort { Int($0.width) * Int($0.height) > Int($1.width) * Int($1.height) }
+        return list.prefix(4).map { (Format.videoResolution($0.width, $0.height), sizeKey($0)) }
+    }
+
+    private func formatRates(_ sel: VideoModeOption) -> [(String, String)] {
+        let same = vm.videoModes.filter { $0.width == sel.width && $0.height == sel.height }
+        return same.sorted { $0.fps < $1.fps }.map { ("\($0.fps) fps", $0.id) }
+    }
+
+    private func pickSize(_ key: String, near sel: VideoModeOption) {
+        let same = vm.videoModes.filter { sizeKey($0) == key }
+        if let m = same.min(by: { abs($0.fps - sel.fps) < abs($1.fps - sel.fps) }) { vm.settings.videoModeKey = m.id }
+    }
+
     private var quickItems: [QuickItem] {
         var items: [QuickItem] = []
         let m = vm.mode
@@ -388,10 +442,7 @@ struct CameraScreen: View {
         VStack(spacing: 2) {
             switch q {
             case .flash:
-                let photoModes: [(String, FlashMode)] = [("Off", .off), ("Auto", .auto), ("On", .on), ("Torch", .torch)]
-                let opts = vm.mode.isVideo ? [("Off", FlashMode.off), ("Torch", .torch)]
-                    : photoModes.filter { $0.1 == .off || $0.1 == .torch ? true : !(vm.config?.flashModes.isEmpty ?? true) }
-                ChoiceRow(options: opts, selected: vm.flash, labelPrefix: "Flash") { vm.setFlash($0) }
+                ChoiceRow(options: flashOptions(), selected: vm.flash, labelPrefix: "Flash") { vm.setFlash($0) }
             case .night:
                 ChoiceRow(options: [("Off", false), ("On", true)], selected: vm.night, labelPrefix: "Night") { on in
                     if on != vm.night { vm.toggleNight() }
@@ -407,25 +458,16 @@ struct CameraScreen: View {
                 }
             case .format:
                 if let sel = vm.selectedVideo {
-                    let sizes = Dictionary(grouping: vm.videoModes) { "\($0.width)x\($0.height)" }
-                        .values.compactMap { $0.first }
-                        .sorted { Int($0.width) * Int($0.height) > Int($1.width) * Int($1.height) }
-                        .prefix(4)
-                    ChoiceRow(options: sizes.map { (Format.videoResolution($0.width, $0.height), "\($0.width)x\($0.height)") },
-                              selected: "\(sel.width)x\(sel.height)", labelPrefix: "Resolution") { key in
-                        let same = vm.videoModes.filter { "\($0.width)x\($0.height)" == key }
-                        if let m = same.min(by: { abs($0.fps - sel.fps) < abs($1.fps - sel.fps) }) { vm.settings.videoModeKey = m.id }
+                    ChoiceRow(options: formatSizes(), selected: sizeKey(sel), labelPrefix: "Resolution") { key in
+                        pickSize(key, near: sel)
                     }
-                    let rates = vm.videoModes.filter { $0.width == sel.width && $0.height == sel.height }.sorted { $0.fps < $1.fps }
-                    ChoiceRow(options: rates.map { ("\($0.fps) fps", $0.id) }, selected: sel.id, labelPrefix: "Frame rate") {
+                    ChoiceRow(options: formatRates(sel), selected: sel.id, labelPrefix: "Frame rate") {
                         vm.settings.videoModeKey = $0
                     }
                 }
             case .exposure:
-                let r = vm.config?.evRange ?? -2...2
-                let list = stride(from: max(-4, r.lowerBound), through: min(4, r.upperBound) + 0.001, by: 1.0 / 3.0).map { Float($0) }
-                let idx = list.firstIndex { abs($0 - vm.controls.ev) < 0.17 } ?? list.count / 2
-                RulerDial(labels: list.map { Format.ev($0) }, index: idx, label: "Exposure dial") { vm.setExposure(list[$0]) }
+                let list = evStops()
+                RulerDial(labels: list.map { Format.ev($0) }, index: evIndex(list), label: "Exposure dial") { vm.setExposure(list[$0]) }
             case .timer:
                 ChoiceRow(options: [("Off", 0), ("3 s", 3), ("10 s", 10)], selected: vm.settings.timerSeconds, labelPrefix: "Timer") {
                     vm.setTimer($0)
@@ -451,15 +493,9 @@ struct ProPanel: View {
         let c = vm.controls
         let isoList = isoStops.filter { config.isoRange.contains($0) }
         // video: shutter angle (cinema convention), 180° = 1/(2·fps)
-        let angleFps = vm.mode == .proVideo ? vm.selectedVideo?.fps : nil
-        let angles: [Double] = [11.25, 22.5, 45, 90, 144, 172.8, 180, 216, 270, 360]
-        let shList: [Double] = angleFps.map { fps in angles.map { $0 / 360 / Double(fps) }.filter { config.shutterRange.contains($0) } }
-            ?? shutterStops.filter { config.shutterRange.contains($0) }
-        let shLabel: (Double) -> String = { t in
-            guard let fps = angleFps else { return Format.shutter(t) }
-            let a = t * Double(fps) * 360
-            return abs(a - a.rounded()) < 0.05 ? "\(Int(a.rounded()))°" : String(format: "%.1f°", a)
-        }
+        let angleFps: Int? = vm.mode == .proVideo ? vm.selectedVideo?.fps : nil
+        let shList = shutterList(angleFps)
+        let shLabel: (Double) -> String = { t in Self.shutterLabel(t, angleFps) }
         let evList = stride(from: max(-4, config.evRange.lowerBound), through: min(4, config.evRange.upperBound) + 0.001,
                             by: 1.0 / 3.0).map { Float($0) }
         let kList = Array(stride(from: Float(2000), through: 10000, by: 100))
@@ -511,16 +547,8 @@ struct ProPanel: View {
             case nil:
                 EmptyView()
             }
-            ProChips(values: [
-                ProValue(param: .iso, value: !manual ? "—" : (c.iso.map { "\(Int($0))" } ?? "A"), auto: c.iso == nil,
-                         available: manual && !isoList.isEmpty),
-                ProValue(param: .shutter, value: !manual ? "—" : (c.shutter.map(shLabel) ?? "A"), auto: c.shutter == nil,
-                         available: manual && !shList.isEmpty),
-                ProValue(param: .ev, value: Format.ev(c.ev), auto: abs(c.ev) < 0.01),
-                ProValue(param: .focus, value: !config.manualFocus ? "—" : (c.lens.map { focusLabel($0) } ?? "AF"),
-                         auto: c.lens == nil, available: config.manualFocus),
-                ProValue(param: .wb, value: c.kelvin.map { "\(Int($0))K" } ?? "AWB", auto: c.kelvin == nil, available: config.manualWB),
-            ], selected: vm.proParam,
+            ProChips(values: chipValues(c, manual: manual, isoOK: !isoList.isEmpty, shOK: !shList.isEmpty, shLabel: shLabel),
+                     selected: vm.proParam,
                onSelect: { p in withAnimation(Motion.standard) { vm.selectProParam(p) } },
                onReset: { p in
                    var n = c
@@ -536,6 +564,32 @@ struct ProPanel: View {
                onPresets: { vm.sheet = .presets })
         }
         .padding(.vertical, 2)
+    }
+
+    private func chipValues(_ c: ManualControls, manual: Bool, isoOK: Bool, shOK: Bool, shLabel: (Double) -> String) -> [ProValue] {
+        let iso: String = !manual ? "—" : (c.iso.map { "\(Int($0))" } ?? "A")
+        let sh: String = !manual ? "—" : (c.shutter.map { shLabel($0) } ?? "A")
+        let focus: String = !config.manualFocus ? "—" : (c.lens.map { focusLabel($0) } ?? "AF")
+        let wb: String = c.kelvin.map { "\(Int($0))K" } ?? "AWB"
+        return [
+            ProValue(param: .iso, value: iso, auto: c.iso == nil, available: manual && isoOK),
+            ProValue(param: .shutter, value: sh, auto: c.shutter == nil, available: manual && shOK),
+            ProValue(param: .ev, value: Format.ev(c.ev), auto: abs(c.ev) < 0.01),
+            ProValue(param: .focus, value: focus, auto: c.lens == nil, available: config.manualFocus),
+            ProValue(param: .wb, value: wb, auto: c.kelvin == nil, available: config.manualWB),
+        ]
+    }
+
+    private func shutterList(_ angleFps: Int?) -> [Double] {
+        guard let fps = angleFps else { return shutterStops.filter { config.shutterRange.contains($0) } }
+        let angles: [Double] = [11.25, 22.5, 45, 90, 144, 172.8, 180, 216, 270, 360]
+        return angles.map { $0 / 360 / Double(fps) }.filter { config.shutterRange.contains($0) }
+    }
+
+    private static func shutterLabel(_ t: Double, _ angleFps: Int?) -> String {
+        guard let fps = angleFps else { return Format.shutter(t) }
+        let a = t * Double(fps) * 360
+        return abs(a - a.rounded()) < 0.05 ? "\(Int(a.rounded()))°" : String(format: "%.1f°", a)
     }
 
     private func focusLabel(_ v: Float) -> String {

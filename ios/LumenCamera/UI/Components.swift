@@ -207,12 +207,14 @@ struct RulerDial: View {
                 for i in labels.indices {
                     let x = cx + CGFloat(i - idx) * spacing
                     if x < -2 || x > size.width + 2 { continue }
-                    let fadeEdge = 1 - min(1, abs(x - cx) / (size.width / 2))
+                    let fadeEdge: CGFloat = 1 - min(1, abs(x - cx) / (size.width / 2))
                     let major = i % 3 == 0
+                    let base: CGFloat = major ? 0.95 : 0.55
+                    let alpha = Double(base * (0.25 + 0.75 * fadeEdge))
                     var p = Path()
                     p.move(to: CGPoint(x: x, y: i == idx ? 2 : (major ? 7 : 13)))
                     p.addLine(to: CGPoint(x: x, y: size.height - 3))
-                    let c: Color = i == idx ? LumenColors.accent : .white.opacity((major ? 0.95 : 0.55) * (0.25 + 0.75 * fadeEdge))
+                    let c: Color = i == idx ? LumenColors.accent : Color.white.opacity(alpha)
                     ctx.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: i == idx ? 2.5 : 1.3, lineCap: .round))
                 }
             }
@@ -301,9 +303,12 @@ struct ZoomControl: View {
                     guard abs(v.translation.width) > abs(v.translation.height) else { return }
                     if startFactor == nil { startFactor = factor; showWheel(keep: true) }
                     // logarithmic: equal drags give equal zoom ratios
-                    let lo = max(range.lowerBound, 0.1), hi = max(range.upperBound, lo + 0.01)
-                    let perPt = log(hi / lo) / 360
-                    let nf = min(max((startFactor ?? factor) * exp(-v.translation.width * perPt), lo), hi)
+                    let lo: CGFloat = max(range.lowerBound, 0.1)
+                    let hi: CGFloat = max(range.upperBound, lo + 0.01)
+                    let perPt: CGFloat = log(hi / lo) / 360
+                    let start: CGFloat = startFactor ?? factor
+                    let scaled: CGFloat = start * exp(-v.translation.width * perPt)
+                    let nf: CGFloat = min(max(scaled, lo), hi)
                     let before = stops.filter { $0.factor <= factor }.count
                     let after = stops.filter { $0.factor <= nf }.count
                     if before != after { Haptics.tick() }
@@ -337,19 +342,20 @@ private struct ZoomWheel: View {
     var body: some View {
         Canvas { ctx, size in
             let cx = size.width / 2
-            let lo = max(range.lowerBound, 0.1), hi = max(range.upperBound, lo + 0.01)
-            let pxPerLn = size.width / 2.2
+            let lo: CGFloat = max(range.lowerBound, 0.1)
+            let hi: CGFloat = max(range.upperBound, lo + 0.01)
+            let pxPerLn: CGFloat = size.width / 2.2
             func x(_ v: CGFloat) -> CGFloat { cx + log(v / factor) * pxPerLn }
             // minor ticks every 0.1 below 2×, every 0.5 to 10×, every 1 above
-            var v = (lo * 10).rounded(.up) / 10
+            var v: CGFloat = (lo * 10).rounded(.up) / 10
             while v <= hi + 0.001 {
                 let px = x(v)
                 if px >= 0 && px <= size.width {
                     var p = Path()
                     p.move(to: CGPoint(x: px, y: size.height - 16))
                     p.addLine(to: CGPoint(x: px, y: size.height - 8))
-                    let fade = 1 - min(1, abs(px - cx) / (size.width / 2))
-                    ctx.stroke(p, with: .color(.white.opacity(0.25 + 0.5 * fade)), lineWidth: 1)
+                    let fade: CGFloat = 1 - min(1, abs(px - cx) / (size.width / 2))
+                    ctx.stroke(p, with: .color(Color.white.opacity(Double(0.25 + 0.5 * fade))), lineWidth: 1)
                 }
                 v += v < 2 ? 0.1 : (v < 10 ? 0.5 : 1)
             }
@@ -588,7 +594,7 @@ struct ShutterButton: View {
                 .scaleEffect(pressed ? 0.86 : 1)
             if countdown > 0 {
                 Text("\(countdown)").font(.system(size: 28, weight: .bold).monospacedDigit()).foregroundStyle(.black)
-                    .contentTransition(.numericText(countdown: true))
+                    .contentTransition(.numericText(countsDown: true))
             }
         }
         .frame(width: 80, height: 80)
@@ -691,7 +697,7 @@ struct Hint: View {
 
 /// Focus square with the sun (exposure) slider; turns into AE/AF LOCK on a long press.
 struct FocusIndicator: View {
-    let focus: FocusState?
+    let focus: FocusPoint?
     let evFraction: CGFloat   // -1 … 1
     @State private var appear = false
 

@@ -349,7 +349,7 @@ final class PhotoPipeline {
             }
         }
         let t2 = Date()
-        NSLog("LumenPerf portrait %dx%d f/%.1f segment=%.0fms blur=%.0fms coverage=%.3f", rgba.width, rgba.height,
+        NSLog("LumenPerf portrait %ldx%ld f/%.1f segment=%.0fms blur=%.0fms coverage=%.3f", rgba.width, rgba.height,
               aperture, t1.timeIntervalSince(t0) * 1000, t2.timeIntervalSince(t1) * 1000, stats.subject_coverage)
         guard rc == 0, let cg = rgba.cgImage(colorSpace: upright.colorSpace) else { return nil }
         var p = props
