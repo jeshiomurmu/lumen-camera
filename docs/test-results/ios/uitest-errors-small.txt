@@ -1,0 +1,2 @@
+2026-12-02 13:10:27.120427+0000 LumenCameraUITests-Runner[18172:60204] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-02 13:10:27.161655+0000 LumenCameraUITests-Runner[18172:60206] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics

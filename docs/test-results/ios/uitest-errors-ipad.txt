@@ -1,1 +1,4 @@
-line 39: error: -[LumenCameraUITests.LumenUITests test4_PortraitAndPro] : XCTAssertTrue failed - Portrait aperture dial ƒ 2.8 → ƒ 2.8
+line 23: error: -[LumenCameraUITests.LumenUITests test1_LaunchAndCameraScreen] : Failed to launch <XCUIApplicationImpl: 0x10305e840 app.lumen.camera at /Users/runner/work/lumen-camera/lumen-camera/ios/build-sim/Build/Products/Debug-iphonesimulator/Lumen.app> via Xcode: Timed out while launching application via Xcode.
+Details:  DTServiceHub - Error resuming pid 59569 'Error Domain=DTXMessage Code=1 "Failed to send signal 19 to process 59569: 3" UserInfo={NSLocalizedDescription=Failed to send signal 19 to process 59569: 3}'
+2026-12-02 13:35:15.393 xcodebuild[57953:169438]  IDELaunchReport: fc62c07d3173c180:fc62c07d3173c180: Finished with error: Failed to send signal 19 to process 59569: 3
+	Failed to send signal 19 to process 59569: 3

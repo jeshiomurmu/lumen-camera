@@ -1,0 +1,5 @@
+2026-12-02 13:22:32.233654+0000 LumenCameraUITests-Runner[39854:118619] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-02 13:22:32.274930+0000 LumenCameraUITests-Runner[39854:118618] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+line 23: error: -[LumenCameraUITests.LumenUITests test1_LaunchAndCameraScreen] : Failed to get background assertion for target app with pid 40483: Timed out while acquiring background assertion.
+line 23: error: -[LumenCameraUITests.LumenUITests test2_Modes] : Failed to get background assertion for target app with pid 41161: Timed out while acquiring background assertion.
+line 23: error: -[LumenCameraUITests.LumenUITests test3_QuickControls] : Failed to get background assertion for target app with pid 41873: Timed out while acquiring background assertion.
