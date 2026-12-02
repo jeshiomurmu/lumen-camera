@@ -1,2 +1,1 @@
-2026-12-02 09:17:03.846221+0000 LumenCameraUITests-Runner[67820:194657] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
-2026-12-02 09:17:03.889850+0000 LumenCameraUITests-Runner[67820:194657] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+line 39: error: -[LumenCameraUITests.LumenUITests test1_LaunchAndCameraScreen] : XCTAssertTrue failed - Shutter without a camera explains itself 

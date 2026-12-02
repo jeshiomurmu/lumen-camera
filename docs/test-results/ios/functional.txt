@@ -44,54 +44,8 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      small: 	 Executed 6 tests, with 0 failures (0 unexpected) in 535.465 (535.499) seconds
+      small: 	 Executed 6 tests, with 0 failures (0 unexpected) in 468.027 (468.058) seconds
 --- large (Lumen-large) ---
-PASS  Launch: camera screen — shutter, top bar and modes shown
-PASS  Top bar: settings
-PASS  Top bar: controls chevron
-PASS  Gallery button
-PASS  Mode carousel
-PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
-FAIL  Shutter without a camera explains itself
-PASS  Mode: video — Video resolution shown
-PASS  Mode: portrait — Portrait aperture shown
-PASS  Mode: pro — Pro ISO shown
-PASS  Mode: night-sky — Night sky frames shown
-PASS  Mode: pro-video — Pro SPEED shown
-PASS  Mode: photo — Show controls shown
-PASS  Tap a mode name on the carousel — PHOTO → VIDEO
-PASS  Video shutter is a record button — Record
-PASS  Video frame-rate pill cycles — Video frame rate
-PASS  Swipe to change mode — PHOTO → VIDEO
-PASS  Controls strip opens
-PASS  Aspect 9:16
-PASS  Aspect 1:1
-PASS  Aspect Full
-PASS  Aspect 3:4
-PASS  Exposure dial — +0.0 → +2.0
-PASS  Timer 3 s
-PASS  Night on/off
-PASS  Controls strip closes
-PASS  Zoom pill
-PASS  Portrait ƒ pill opens the aperture dial
-PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
-PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
-PASS  Pro preset saved
-PASS  Settings opens
-PASS  Bitrate 150 Mb/s offered
-PASS  Bitrate 150 Mb/s selected
-PASS  Settings toggle (Grid) — 1 → 0
-PASS  Settings pages — 9/9 opened
-PASS  Settings closes
-PASS  Gallery opens
-PASS  Gallery shows Lumen's saved photos — 3 test images saved through the app
-PASS  Gallery swipe to the previous photo
-PASS  Gallery details
-PASS  Gallery grid
-PASS  Gallery delete — one of 3 removed
-PASS  Gallery closes
-      large: 	 Executed 6 tests, with 1 failure (0 unexpected) in 599.489 (599.512) seconds
---- ipad (Lumen-ipad) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
 PASS  Top bar: controls chevron
@@ -136,6 +90,52 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      ipad: 	 Executed 6 tests, with 0 failures (0 unexpected) in 520.592 (520.614) seconds
+      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 564.715 (564.727) seconds
+--- ipad (Lumen-ipad) ---
+PASS  Launch: camera screen — shutter, top bar and modes shown
+PASS  Top bar: settings
+PASS  Top bar: controls chevron
+PASS  Gallery button
+PASS  Mode carousel
+PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
+FAIL  Shutter without a camera explains itself
+PASS  Mode: video — Video resolution shown
+PASS  Mode: portrait — Portrait aperture shown
+PASS  Mode: pro — Pro ISO shown
+PASS  Mode: night-sky — Night sky frames shown
+PASS  Mode: pro-video — Pro SPEED shown
+PASS  Mode: photo — Show controls shown
+PASS  Tap a mode name on the carousel — PHOTO → VIDEO
+PASS  Video shutter is a record button — Record
+PASS  Video frame-rate pill cycles — Video frame rate
+PASS  Swipe to change mode — PHOTO → VIDEO
+PASS  Controls strip opens
+PASS  Aspect 9:16
+PASS  Aspect 1:1
+PASS  Aspect Full
+PASS  Aspect 3:4
+PASS  Exposure dial — +0.0 → +2.0
+PASS  Timer 3 s
+PASS  Night on/off
+PASS  Controls strip closes
+PASS  Zoom pill
+PASS  Portrait ƒ pill opens the aperture dial
+PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
+PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
+PASS  Pro preset saved
+PASS  Settings opens
+PASS  Bitrate 150 Mb/s offered
+PASS  Bitrate 150 Mb/s selected
+PASS  Settings toggle (Grid) — 1 → 0
+PASS  Settings pages — 9/9 opened
+PASS  Settings closes
+PASS  Gallery opens
+PASS  Gallery shows Lumen's saved photos — 3 test images saved through the app
+PASS  Gallery swipe to the previous photo
+PASS  Gallery details
+PASS  Gallery grid
+PASS  Gallery delete — one of 3 removed
+PASS  Gallery closes
+      ipad: 	 Executed 6 tests, with 1 failure (0 unexpected) in 545.272 (545.508) seconds
 
 SUMMARY: 132 passed, 1 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)
