@@ -271,9 +271,6 @@ private fun WideLayout(e: Env, maxW: Dp, maxH: Dp) {
     else e.vm.displayRatio(e.vm.aspect())
     val railR = 200.dp
     val railL = 64.dp
-    val availW = maxW - railR - railL
-    val pvH = minOf(maxH, availW / ratio)
-    val pvW = pvH * ratio
     Row(Modifier.fillMaxSize().displayCutoutPadding()) {
         Column(
             Modifier.width(railL).fillMaxHeight().navigationBarsPadding().padding(vertical = 16.dp),
@@ -290,8 +287,11 @@ private fun WideLayout(e: Env, maxW: Dp, maxH: Dp) {
                     if (ui.controlsOpen) LumenColors.Accent else Color.White)
             }
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            Box(Modifier.align(Alignment.Center).width(pvW).height(pvH)) { PreviewStack(e) }
+        // sized from the space actually left between the rails (display cutouts and the
+        // taskbar take some of it), so the preview never slides under a rail
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val h2 = minOf(maxHeight, maxWidth / ratio)
+            Box(Modifier.align(Alignment.Center).width(h2 * ratio).height(h2)) { PreviewStack(e) }
             Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CentreStatus(e) }
                 StatusLine(e)

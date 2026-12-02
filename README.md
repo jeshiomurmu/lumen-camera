@@ -70,42 +70,42 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 | Feature | Result |
 |---|---|
 | Imaging core tests | ✅ 109 checks passed, 0 failed |
-| Launch | ✅ cold start 2739 ms |
+| Launch | ✅ cold start 1991 ms |
 | Resume | ✅ camera session reopened (2 sessions) |
 | Settings: pick a value | ✅ Photo > Engine > Phone processing |
-| Photo (instant) | ✅ shutter_free=468ms saved=897ms |
-| Rapid shots | ✅ 5/5 saved within 3077 ms |
+| Photo (instant) | ✅ shutter_free=443ms saved=1108ms |
+| Rapid shots | ✅ 5/5 saved within 4115 ms |
 | Aspect 3:4 | ✅ saved 1856x1392 (long/short 1.333) |
 | Aspect 9:16 | ✅ saved 1280x720 (long/short 1.778) |
 | Aspect 1:1 | ✅ saved 1392x1392 (long/short 1.000) |
 | Aspect Full | ✅ saved 1280x576 (long/short 2.222) |
 | Exposure dial | ✅ state ev=1 |
-| Self-timer 3 s | ✅ photo taken after 4064 ms |
+| Self-timer 3 s | ✅ photo taken after 3856 ms |
 | Look (live colour effect) | ➖ emulated camera offers no colour effects |
 | Flash / torch | ✅ state flash=TORCH |
-| Night (multi-frame) | ✅ shot kind=night-merge shutter_free=1953ms saved=9896ms aspect=3:4 |
+| Night (multi-frame) | ✅ shot kind=night-merge shutter_free=2143ms saved=9995ms aspect=3:4 · night captured=8/8 2118ms |
 | Tap to focus | ✅ state focus=tap 0.50,0.48 |
 | Exposure slider (drag after tap) | ✅ state ev=4 |
 | AE/AF lock (long press) | ✅ state focus=lock 0.50,0.48 |
 | Zoom lens pills | ✅ state zoomStop=2 |
-| Zoom wheel (drag) | ✅ state zoom=1.01 |
+| Zoom wheel (drag) | ✅ state zoom=1.03 |
 | Pinch zoom | ➖ adb cannot send two-finger gestures (pinch is wired to the same zoom call) |
 | Swipe viewfinder to change mode | ✅ state mode=VIDEO |
 | Portrait aperture dial | ✅ state aperture=2.2 |
-| Portrait (segmentation + background blur) | ✅ portrait 1392x1856 f/2.0 segment=2389ms blur=2095ms coverage=0.000 |
+| Portrait (segmentation + background blur) | ✅ portrait 1392x1856 f/2.0 segment=4139ms blur=4901ms coverage=0.000 |
 | Pro: EV | ✅ state ev=1 |
 | Pro: ISO | ✅ state pro iso=100 shutter=null wb=null focus=null |
-| Pro: shutter | ✅ state pro iso=125 shutter=41666 wb=null focus=null |
-| Pro: manual focus | ✅ state pro iso=125 shutter=83333 wb=null focus=0.0 |
-| Pro: white balance | ✅ state pro iso=125 shutter=83333 wb=2000 focus=0.8333333 |
-| Pro photo | ✅ shot kind=isp shutter_free=537ms saved=948ms aspect=3:4 |
+| Pro: shutter | ✅ state pro iso=160 shutter=41666 wb=null focus=null |
+| Pro: manual focus | ✅ state pro iso=160 shutter=83333 wb=null focus=0.0 |
+| Pro: white balance | ✅ state pro iso=160 shutter=83333 wb=2000 focus=0.41666666 |
+| Pro photo | ✅ shot kind=isp shutter_free=479ms saved=1139ms aspect=3:4 |
 | Pro presets sheet | ✅ opens |
-| Night sky (astro stack) | ✅ shot kind=astro-stack shutter_free=4270ms saved=4271ms aspect=3:4 |
+| Night sky (astro stack) | ✅ shot kind=astro-stack shutter_free=4794ms saved=4794ms aspect=3:4 |
 | Frame-rate list (all camera rates) | ✅ 15 fps, 24 fps, 25 fps, 30 fps |
 | Bitrate up to 150 Mb/s | ✅ selected |
 | Video quick format pills | ✅ resolution + fps pills shown |
-| Video recording | ✅ codec_name=h264 width=1280 height=720 avg_frame_rate=9675000/464341 bit_rate=484267 |
-| Gyro data (Gyroflow .gcsv) | ✅ samples: 1032 over 10.31 s = 100 Hz; first sample at -0.057 s from the first video frame; video 10.32 s |
+| Video recording | ✅ codec_name=h264 width=1280 height=720 avg_frame_rate=19440000/993287 bit_rate=458138 |
+| Gyro data (Gyroflow .gcsv) | ✅ samples: 1059 over 10.58 s = 100 Hz; first sample at -0.076 s from the first video frame; video 11.04 s |
 | Pro Video controls | ✅ shown |
 | Switch camera (front) | ✅ front photo: kind=isp |
 | Gallery opens | ✅ in-app viewer |
@@ -124,7 +124,7 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 ### iOS app, UI tests on three screen sizes (iOS 26.5 Simulator)
 
 <!-- IOS_TABLE -->
-**120 passed, 9 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
+**132 passed, 0 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
 
 | Feature | iPhone SE | iPhone 17 Pro Max | iPad Pro 13″ |
 |---|---|---|---|
@@ -133,7 +133,7 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 | Top bar: controls chevron | ✅ | ✅ | ✅ |
 | Gallery button | ✅ | ✅ | ✅ |
 | Mode carousel | ✅ | ✅ | ✅ |
-| Zoom pills | ✅ | ❌ | ✅ |
+| Zoom pills | ✅ | ✅ | ✅ |
 | Shutter without a camera explains itself | ✅ | ✅ | ✅ |
 | Mode: video | ✅ | ✅ | ✅ |
 | Mode: portrait | ✅ | ✅ | ✅ |
@@ -141,21 +141,22 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 | Mode: night-sky | ✅ | ✅ | ✅ |
 | Mode: pro-video | ✅ | ✅ | ✅ |
 | Mode: photo | ✅ | ✅ | ✅ |
-| Tap a mode name on the carousel | ✅ | ✅ | ❌ |
+| Tap a mode name on the carousel | ✅ | ✅ | ✅ |
 | Video shutter is a record button | ✅ | ✅ | ✅ |
 | Video frame-rate pill cycles | ✅ | ✅ | ✅ |
 | Swipe to change mode | ✅ | ✅ | ✅ |
 | Controls strip opens | ✅ | ✅ | ✅ |
-| Aspect 9:16 | ✅ | ❌ | ✅ |
-| Aspect 1:1 | ✅ | ❌ | ✅ |
-| Aspect Full | ✅ | ❌ | ✅ |
-| Aspect 3:4 | ✅ | ❌ | ✅ |
+| Aspect 9:16 | ✅ | ✅ | ✅ |
+| Aspect 1:1 | ✅ | ✅ | ✅ |
+| Aspect Full | ✅ | ✅ | ✅ |
+| Aspect 3:4 | ✅ | ✅ | ✅ |
 | Exposure dial | ✅ | ✅ | ✅ |
 | Timer 3 s | ✅ | ✅ | ✅ |
 | Night on/off | ✅ | ✅ | ✅ |
 | Controls strip closes | ✅ | ✅ | ✅ |
 | Zoom pill | ✅ | ✅ | ✅ |
-| Portrait aperture dial | ❌ | ❌ | ❌ |
+| Portrait ƒ pill opens the aperture dial | ✅ | ✅ | ✅ |
+| Portrait aperture dial | ✅ | ✅ | ✅ |
 | Pro dials (ISO, shutter, EV, focus, WB) | ✅ | ✅ | ✅ |
 | Pro preset saved | ✅ | ✅ | ✅ |
 | Settings opens | ✅ | ✅ | ✅ |
