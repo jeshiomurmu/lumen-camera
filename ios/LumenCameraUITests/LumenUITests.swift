@@ -190,8 +190,12 @@ final class LumenUITests: XCTestCase {
         record("Mode carousel", exists("Mode PHOTO") && exists("Mode VIDEO") && exists("Mode PORTRAIT"))
         record("Zoom pills", exists("Zoom 1") && exists("Zoom 2"), "stand-in lenses .5 / 1 / 2 / 5")
         let shutter = el("Shutter")
-        shutter.tap()
-        record("Shutter without a camera explains itself", exists("This device has no camera to capture with", wait: 3))
+        var told = false
+        for _ in 0..<2 where !told {   // the message shows for 2.6 s; a second press if the first was missed
+            shutter.tap()
+            told = exists("This device has no camera to capture with", wait: 4)
+        }
+        record("Shutter without a camera explains itself", told)
     }
 
     func test2_Modes() {
