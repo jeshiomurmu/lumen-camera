@@ -3,7 +3,7 @@ PASS  Top bar: settings
 PASS  Top bar: controls chevron
 PASS  Gallery button
 PASS  Mode carousel
-FAIL  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
+PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
 PASS  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
@@ -16,16 +16,17 @@ PASS  Video shutter is a record button — Record
 PASS  Video frame-rate pill cycles — Video frame rate
 PASS  Swipe to change mode — PHOTO → VIDEO
 PASS  Controls strip opens
-FAIL  Aspect 9:16
-FAIL  Aspect 1:1
-FAIL  Aspect Full
-FAIL  Aspect 3:4
+PASS  Aspect 9:16
+PASS  Aspect 1:1
+PASS  Aspect Full
+PASS  Aspect 3:4
 PASS  Exposure dial — +0.0 → +2.0
 PASS  Timer 3 s
 PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
-FAIL  Portrait aperture dial — ƒ 2.8 → ƒ 2.8
+PASS  Portrait ƒ pill opens the aperture dial
+PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
 PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
 PASS  Pro preset saved
 PASS  Settings opens

@@ -11,7 +11,7 @@ PASS  Mode: pro — Pro ISO shown
 PASS  Mode: night-sky — Night sky frames shown
 PASS  Mode: pro-video — Pro SPEED shown
 PASS  Mode: photo — Show controls shown
-FAIL  Tap a mode name on the carousel — PHOTO → VIDEO
+PASS  Tap a mode name on the carousel — PHOTO → VIDEO
 PASS  Video shutter is a record button — Record
 PASS  Video frame-rate pill cycles — Video frame rate
 PASS  Swipe to change mode — PHOTO → VIDEO
@@ -25,7 +25,8 @@ PASS  Timer 3 s
 PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
-FAIL  Portrait aperture dial — - → -
+FAIL  Portrait ƒ pill opens the aperture dial
+PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
 PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
 PASS  Pro preset saved
 PASS  Settings opens
