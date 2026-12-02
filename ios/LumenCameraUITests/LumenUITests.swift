@@ -279,9 +279,11 @@ final class LumenUITests: XCTestCase {
         if d.waitForExistence(timeout: 5) {
             sleep(1)   // let the controls finish sliding in
             v0 = d.value as? String
-            drag(d, left: true)
-            sleep(1)
-            if d.waitForExistence(timeout: 2) { v1 = d.value as? String }
+            for _ in 0..<2 where v1 == nil || v1 == v0 {
+                drag(d, left: true)
+                sleep(1)
+                if d.waitForExistence(timeout: 2) { v1 = d.value as? String }
+            }
         }
         shot("06-portrait-aperture")
         record("Portrait aperture dial", v0 != nil && v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")

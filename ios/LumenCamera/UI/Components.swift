@@ -115,7 +115,7 @@ struct ControlStrip: View {
     let onSelect: (QuickControl) -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        CenteredRow(height: 64) {
             HStack(spacing: 6) {
                 ForEach(items) { it in
                     let sel = it.control == selected
@@ -141,9 +141,7 @@ struct ControlStrip: View {
                 }
             }
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity)
         }
-        .frame(height: 64)
     }
 }
 
@@ -156,7 +154,7 @@ struct ChoiceRow<T: Hashable>: View {
     @Namespace private var ns
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        CenteredRow(height: 48) {
             HStack(spacing: 4) {
                 ForEach(options.indices, id: \.self) { i in
                     let opt = options[i]
@@ -182,9 +180,7 @@ struct ChoiceRow<T: Hashable>: View {
             .padding(4)
             .background(Capsule().fill(Color.black.opacity(0.32)))
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity)
         }
-        .frame(height: 48)
     }
 }
 
@@ -669,7 +665,7 @@ struct ProChips: View {
     let onPresets: () -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        CenteredRow(height: 52) {
             HStack(spacing: 4) {
                 ForEach(values) { v in
                     let sel = v.param == selected
@@ -702,8 +698,26 @@ struct ProChips: View {
                 .accessibilityLabel("Pro presets")
             }
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// A horizontally scrolling row that sits centred when its content is narrower than the
+/// screen (iPad, landscape) and scrolls when it is wider (small phones).
+struct CenteredRow<Content: View>: View {
+    let height: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView(.horizontal, showsIndicators: false) {
+                content()
+                    .frame(minWidth: geo.size.width)
+                    .frame(height: geo.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+        .frame(height: height)
     }
 }
 

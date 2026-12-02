@@ -26,18 +26,7 @@ adb wait-for-device
   echo "device: $(adb shell getprop ro.product.model | tr -d '\r') · Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"
   echo "screen: $(adb shell wm size | tr -d '\r' | awk '{print $NF}' | tail -1) · density $(adb shell wm density | tr -d '\r' | awk '{print $NF}' | tail -1) dpi"
   echo "abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r') · cpus: $(adb shell nproc | tr -d '\r') · RAM: $(adb shell cat /proc/meminfo | tr -d '\r' | awk '/MemTotal/ {printf "%.1f GB", $2/1048576}')"
-  adb shell dumpsys media.camera 2>/dev/null | tr -d '\r' | python3 -c '
-import re, sys
-t = sys.stdin.read()
-for cam, body in re.findall(r"== Camera HAL device device@[\d.]+/\w+/(\d+) \(v[\d.]+\) static information: ==(.*?)(?=== Camera HAL device|\Z)", t, re.S):
-    lvl = re.search(r"android.info.supportedHardwareLevel \(\w+\): byte\[1\]\s*\[\s*(\d+)", body)
-    caps = re.search(r"android.request.availableCapabilities \(\w+\): byte\[\d+\]\s*\[([^\]]*)\]", body)
-    face = re.search(r"android.lens.facing \(\w+\): byte\[1\]\s*\[\s*(\d+)", body)
-    names = {"0": "LIMITED", "1": "FULL", "2": "LEGACY", "3": "LEVEL_3", "4": "EXTERNAL"}
-    fac = {"0": "front", "1": "back", "2": "external"}.get(face.group(1) if face else "", "?")
-    raw = "RAW" if caps and re.search(r"\b3\b", caps.group(1)) else "no RAW"
-    print(f"camera {cam} ({fac}): {names.get(lvl.group(1) if lvl else '', '?')}, {raw}")
-' || true
+  adb shell dumpsys media.camera 2>/dev/null | tr -d '\r' | python3 "$T/camera_info.py" || true
 } > "$R/device.txt"
 cat "$R/device.txt"
 command -v ffprobe > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null) || true
@@ -203,16 +192,22 @@ f=$(newest jpg); adb pull "/sdcard/DCIM/Lumen/$f" /tmp/sample.jpg > /dev/null 2>
 CS=$(python3 - /tmp/sample.jpg "$R/camera-sample.jpg" <<'PY'
 import sys
 try:
-    from PIL import Image, ImageStat
+    from PIL import Image, ImageOps, ImageStat
 except ImportError:
     print("no PIL"); sys.exit()
-im = Image.open(sys.argv[1]); w, h = im.size
+raw = Image.open(sys.argv[1]); w, h = raw.size
+orient = raw.getexif().get(0x0112, 1)
+im = ImageOps.exif_transpose(raw)          # as a gallery shows it
 g = im.convert("L"); st = ImageStat.Stat(g)
 im.thumbnail((720, 720)); im.save(sys.argv[2], quality=85)
-print(f"{w}x{h} · mean {st.mean[0]:.0f} · contrast (std) {st.stddev[0]:.1f}")
+upright = "portrait" if im.height > im.width else "landscape"
+print(f"{w}x{h} stored, EXIF orientation {orient}, shown {upright} · mean {st.mean[0]:.0f} · contrast (std) {st.stddev[0]:.1f}")
 PY
 )
 echo "$CS" | grep -q "contrast" && check "Camera picture saved" 0 "$CS (copy: camera-sample.jpg)" || check "Camera picture saved" 1 "$CS"
+# the phone is held upright, so the photo must open upright (portrait) in any gallery
+echo "$CS" | grep -q "shown portrait" && check "Photo orientation (phone upright → portrait photo)" 0 "$(echo "$CS" | grep -o 'EXIF orientation [0-9]')" \
+  || check "Photo orientation (phone upright → portrait photo)" 1 "$CS"
 
 # ---- 4) control strip: aspect, exposure, timer, look, flash, night ------------------------------------
 open_controls; shot 03-controls
@@ -276,8 +271,14 @@ if [ -n "$ZS" ]; then
   S=$(state_after "state zoomStop=" tapd "Zoom $ZS"); [ -n "$S" ] && check "Zoom lens pills" 0 "$S" || check "Zoom lens pills" 1 "no change"
   tapd "Zoom 1"
 else check "Zoom lens pills" 2 "single stop"; fi
-S=$(state_after "state zoom=" swipe_on "Zoom 1" -250 0); sleep 0.3; shot 11-zoom-wheel
-[ -n "$S" ] && check "Zoom wheel (drag)" 0 "$S" || check "Zoom wheel (drag)" 1 "no zoom change"
+ZR=$(perf_lines | grep -o "zoom=[0-9.]*-[0-9.]*" | tail -1)
+if python3 -c "import sys; a,b='${ZR#zoom=}'.split('-'); sys.exit(0 if float(b) > float(a) + 0.05 else 1)" 2>/dev/null; then
+  S=$(state_after "state zoom=" swipe_on "Zoom 1" -250 0); sleep 0.3; shot 11-zoom-wheel
+  [ -n "$S" ] && check "Zoom wheel (drag)" 0 "$S (camera range ${ZR#zoom=}×)" || check "Zoom wheel (drag)" 1 "no zoom change (camera range ${ZR#zoom=}×)"
+else
+  shot 11-zoom-wheel
+  check "Zoom wheel (drag)" 2 "this camera cannot zoom (range ${ZR#zoom=}×)"
+fi
 n=$(perf_count "state zoom")
 adb shell input swipe $((PX - 60)) $PY $((PX + 60)) $PY 50 > /dev/null 2>&1   # (single finger: ignored)
 check "Pinch zoom" 2 "adb cannot send two-finger gestures (pinch is wired to the same zoom call)"

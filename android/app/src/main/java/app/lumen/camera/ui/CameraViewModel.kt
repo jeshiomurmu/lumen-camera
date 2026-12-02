@@ -679,8 +679,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     setControls(_ui.value.controls)
                     _ui.update { it.copy(sessionEpoch = it.sessionEpoch + 1) }
+                    val zr = zoomFactorRange()
                     perf("session mode=${s.mode} aspect=${aspect().label} night=${s.night} " +
-                        "yuv=${engine.yuvReader != null} raw=${engine.rawReader != null} ${android.os.SystemClock.elapsedRealtime() - t0}ms")
+                        "yuv=${engine.yuvReader != null} raw=${engine.rawReader != null} " +
+                        "zoom=%.2f-%.2f ".format(zr.start, zr.endInclusive) + "${android.os.SystemClock.elapsedRealtime() - t0}ms")
                 } catch (e: Exception) {
                     toast("Camera error: ${e.message}")
                 }
