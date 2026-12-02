@@ -95,6 +95,9 @@ final class CameraViewModel: ObservableObject {
     let ai = AiEngine()
     let motion = DeviceMotion()
     let thermal = ThermalMonitor()
+    let gyro = GyroLogger()
+    private var gyroClip: GyroLogger.Clip?
+    @Published var gyroRecording = false
     private(set) lazy var pipeline = PhotoPipeline(camera: service, ai: ai)
     private let astroCancel = CancelFlag()
     private var recordTimer: Timer?
@@ -298,7 +301,7 @@ final class CameraViewModel: ObservableObject {
         let streams = old.photoEngine != settings.photoEngine || old.maxResolution != settings.maxResolution ||
             old.videoModeKey != settings.videoModeKey || old.videoCodec != settings.videoCodec ||
             old.videoColor != settings.videoColor || old.stabilization != settings.stabilization ||
-            old.recordAudio != settings.recordAudio
+            old.recordAudio != settings.recordAudio || old.gyroLog != settings.gyroLog
         if old.aspect != settings.aspect && !mode.isVideo { previewAspect = settings.aspect.viewfinder }
         if streams { reconfigure() }
     }
@@ -748,7 +751,8 @@ final class CameraViewModel: ObservableObject {
         guard let vmode = selectedVideo ?? videoModes.first else { toast("No video format"); return }
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd_HHmmss"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("VID_\(f.string(from: Date())).mov")
+        let base = "VID_\(f.string(from: Date()))"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(base).mov")
         let st = settings
         let bitrate = st.bitrateMbps > 0 ? st.bitrateMbps * 1_000_000 : autoBitrate(vmode, st.videoCodec)
         let svc = service
@@ -760,6 +764,12 @@ final class CameraViewModel: ObservableObject {
                     guard let self else { return }
                     self.busy = false
                     Haptics.confirm()
+                    if st.gyroLog, self.gyro.available {
+                        self.gyro.start()
+                        self.gyroRecording = true
+                        self.gyroClip = GyroLogger.Clip(name: base, startUptime: ProcessInfo.processInfo.systemUptime, front: self.front,
+                                                        width: Int(vmode.width), height: Int(vmode.height), fps: vmode.fps)
+                    }
                     self.recording = true
                     self.recordSeconds = 0
                     self.recordTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -780,6 +790,7 @@ final class CameraViewModel: ObservableObject {
 
     private func stopRecording() {
         Haptics.confirm()
+        if gyroRecording { gyro.stop(); gyroRecording = false }
         recordTimer?.invalidate()
         recordTimer = nil
         recording = false
@@ -787,6 +798,14 @@ final class CameraViewModel: ObservableObject {
         busyText = "Saving video"
         Task {
             if let url = await service.stopRecording() {
+                if let clip = gyroClip {
+                    let started = service.recordingStartUptime
+                    let c = GyroLogger.Clip(name: clip.name, startUptime: started > 0 ? started : clip.startUptime, front: clip.front,
+                                            width: clip.width, height: clip.height, fps: clip.fps)
+                    let n = gyro.sampleCount
+                    if gyro.save(c) != nil { toast("Gyro data saved: Files › Lumen › Gyro (\(n) samples)") }
+                    gyroClip = nil
+                }
                 if let t = await PhotoLibrary.videoThumbnail(url) { thumbnail = t; lastPreview = t }
                 do { try await PhotoLibrary.saveVideo(url) } catch { toast("Save failed: \(error.localizedDescription)") }
             } else {

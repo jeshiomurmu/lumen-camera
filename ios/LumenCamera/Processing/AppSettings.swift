@@ -93,6 +93,7 @@ struct AppSettings: Codable, Equatable {
     var stabilization = true
     var recordAudio = true
     var pcmAudio = false
+    var gyroLog = false
     // astro
     var astroFrames = 60
     var astroExposure: Double = 1.0  // seconds, clamped to the device maximum

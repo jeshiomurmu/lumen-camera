@@ -228,7 +228,8 @@ struct CameraScreen: View {
     private var centreStatus: some View {
         Group {
             if vm.recording {
-                StatusPill(text: Format.timecode(vm.recordSeconds), label: "Recording time", filled: LumenColors.record)
+                StatusPill(text: Format.timecode(vm.recordSeconds) + (vm.gyroRecording ? "  GYRO" : ""), label: "Recording time",
+                           filled: LumenColors.record)
             } else if vm.mode.isVideo, let v = vm.selectedVideo {
                 HStack(spacing: 6) {
                     StatusPill(text: Format.videoResolution(v.width, v.height), label: "Video resolution") { vm.cycleVideoResolution() }

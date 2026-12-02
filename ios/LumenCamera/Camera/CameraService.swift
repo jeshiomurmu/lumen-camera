@@ -105,6 +105,8 @@ final class CameraService: NSObject {
     private var frameCounter = 0
     private var recordContinuation: CheckedContinuation<URL?, Never>?
 
+    /// When the movie file actually started (CoreMotion's uptime clock), for the gyro log.
+    var recordingStartUptime: TimeInterval = 0
     var onLive: ((LiveInfo) -> Void)?
     var onAnalysis: ((CVPixelBuffer, Bool) -> Void)?   // buffer, mirrored
     var onControlZoom: ((CGFloat) -> Void)?
@@ -336,7 +338,8 @@ final class CameraService: NSObject {
             applyColorSpace(device, settings.videoColor)
             device.unlockForConfiguration()
             if let conn = movieOutput.connection(with: .video), conn.isVideoStabilizationSupported {
-                conn.preferredVideoStabilizationMode = settings.stabilization ? bestStabilization(device) : .off
+                // Gyroflow needs the unstabilised image: stabilization is off while gyro data is recorded
+                conn.preferredVideoStabilizationMode = settings.stabilization && !settings.gyroLog ? bestStabilization(device) : .off
             }
             // Scopes while recording (iOS 16+ allows a video data output next to the movie
             // output), except ProRes, which fails with both outputs attached.
@@ -823,6 +826,10 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
 }
 
 extension CameraService: AVCaptureFileOutputRecordingDelegate {
+    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
+        recordingStartUptime = ProcessInfo.processInfo.systemUptime
+    }
+
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL,
                     from connections: [AVCaptureConnection], error: Error?) {
         queue.async {

@@ -203,7 +203,12 @@ private struct VideoSettings: View {
                      ? "iOS sets the bitrate for this format." : "Up to 800 Mb/s where the encoder allows it. ProRes ignores the bitrate.")
             }
             Section {
-                Toggle("Stabilization", isOn: $vm.settings.stabilization)
+                Toggle("Save gyro data (Gyroflow)", isOn: $vm.settings.gyroLog)
+            } footer: {
+                Text("Records the gyroscope with each clip as a Gyroflow .gcsv file (Files › On My iPhone › Lumen › Gyro). In-camera stabilization is turned off for those clips so Gyroflow can stabilise them properly.")
+            }
+            Section {
+                Toggle("Stabilization", isOn: $vm.settings.stabilization).disabled(vm.settings.gyroLog)
                 Toggle("Record audio", isOn: $vm.settings.recordAudio)
                 Toggle("Uncompressed audio (PCM)", isOn: $vm.settings.pcmAudio)
             } footer: {

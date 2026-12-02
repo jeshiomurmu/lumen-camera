@@ -92,6 +92,9 @@ PY
   xcrun simctl shutdown "$UDID" > /dev/null 2>&1 || true
 done
 
+# keep the repository small: screenshots at most 900 px on the long side
+for f in "$R"/screens/*.png; do [ -f "$f" ] && sips -Z 900 "$f" > /dev/null 2>&1; done
+du -sh "$R/screens" || true
 P=$(grep -c '^PASS' "$F" || true); FL=$(grep -c '^FAIL' "$F" || true)
 echo "" >> "$F"
 echo "SUMMARY: $P passed, $FL failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)" >> "$F"
