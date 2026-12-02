@@ -65,6 +65,14 @@ struct CameraScreen: View {
         }
     }
 
+    /// The window's safe area (notch, Dynamic Island, home indicator). Read from UIKit because
+    /// this screen lays itself out edge to edge.
+    private var windowInsets: UIEdgeInsets {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
+        return window?.safeAreaInsets ?? .zero
+    }
+
     private func sheetBinding(_ kinds: Set<Sheet>) -> Binding<Bool> {
         Binding(get: { vm.sheet.map { kinds.contains($0) } ?? false },
                 set: { if !$0, let s = vm.sheet, kinds.contains(s) { vm.sheet = nil } })
@@ -136,7 +144,8 @@ struct CameraScreen: View {
     @ViewBuilder
     private func tallLayout(_ geo: GeometryProxy) -> some View {
         let W = geo.size.width, H = geo.size.height
-        let top = geo.safeAreaInsets.top, bottom = geo.safeAreaInsets.bottom
+        let ins = windowInsets
+        let top = max(geo.safeAreaInsets.top, ins.top), bottom = max(geo.safeAreaInsets.bottom, ins.bottom)
         let short = H < 700
         let ratio = previewRatio
         let pvW = min(W, H / ratio)
@@ -166,7 +175,9 @@ struct CameraScreen: View {
     @ViewBuilder
     private func wideLayout(_ geo: GeometryProxy) -> some View {
         let W = geo.size.width, H = geo.size.height
-        let inset = geo.safeAreaInsets
+        let wi = windowInsets
+        let inset = EdgeInsets(top: wi.top, leading: max(geo.safeAreaInsets.leading, wi.left),
+                               bottom: wi.bottom, trailing: max(geo.safeAreaInsets.trailing, wi.right))
         let railL: CGFloat = 72, railR: CGFloat = 210
         let availW = W - railL - railR - inset.leading - inset.trailing
         let ratio = previewRatio
@@ -259,7 +270,7 @@ struct CameraScreen: View {
     @ViewBuilder
     private var statusLine: some View {
         VStack(spacing: 2) {
-            if vm.mode.isPro || vm.mode == .astro {
+            if (vm.mode.isPro || vm.mode == .astro) && vm.live.iso > 0 {
                 InfoText(text: "ISO \(Int(vm.live.iso))  ·  \(Format.shutter(vm.live.shutter))  ·  ƒ" +
                          String(format: "%.1f", vm.live.aperture) + "  ·  \(Int(vm.live.kelvin))K")
             }

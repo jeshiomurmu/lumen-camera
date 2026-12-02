@@ -109,3 +109,26 @@ enum LumenAssets {
         return alive.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
     }
 }
+
+extension LumenAssets {
+    /// UI tests only (launch argument -uitest-seed-gallery): saves three generated images
+    /// through the normal save path, so the gallery has Lumen items in the Simulator.
+    static func seedForUITestIfAsked() async {
+        guard ProcessInfo.processInfo.arguments.contains("-uitest-seed-gallery"), ids.isEmpty else { return }
+        for i in 0..<3 {
+            let size = CGSize(width: 1200, height: 1600)
+            let img = UIGraphicsImageRenderer(size: size).image { ctx in
+                let hue = CGFloat(i) / 3
+                UIColor(hue: hue, saturation: 0.55, brightness: 0.9, alpha: 1).setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                UIColor(hue: hue + 0.15, saturation: 0.6, brightness: 0.5, alpha: 1).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: 300, y: 500, width: 600, height: 600))
+            }
+            guard let cg = img.cgImage,
+                  let enc = PhotoLibrary.encode(cg, orientation: 1, exif: [kCGImagePropertyExifUserComment as String: "UI test image \(i + 1)"],
+                                                tiff: [kCGImagePropertyTIFFSoftware as String: "Lumen Camera UI test"], quality: 0.9)
+            else { continue }
+            do { try await PhotoLibrary.save(photo: enc.0, uti: enc.1) } catch { NSLog("LumenUITest seed failed: \(error)") }
+        }
+    }
+}

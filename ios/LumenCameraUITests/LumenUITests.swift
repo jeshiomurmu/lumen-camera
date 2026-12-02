@@ -69,9 +69,78 @@ final class LumenUITests: XCTestCase {
 
     private func exists(_ label: String, wait: TimeInterval = 4) -> Bool { el(label).waitForExistence(timeout: wait) }
 
+    private static let modeOrder = ["ASTRO", "PORTRAIT", "PHOTO", "VIDEO", "PRO", "PRO VIDEO"]
+
+    private func currentMode() -> String? {
+        for m in Self.modeOrder {
+            let e = el("Mode \(m)")
+            if e.exists && e.isSelected { return m }
+        }
+        return nil
+    }
+
+    /// Taps the mode's name when it is on screen; modes further away are reached by swiping the
+    /// viewfinder (one mode per swipe), as a user would.
+    @discardableResult
+    private func selectMode(_ name: String) -> Bool {
+        let e = el("Mode \(name)")
+        let w = app.frame.width
+        for _ in 0..<8 {
+            if e.exists && e.isSelected { return true }
+            if e.exists && e.frame.midX > 30 && e.frame.midX < w - 30 {
+                e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                sleep(1)
+                if e.isSelected { return true }
+            }
+            guard let cur = currentMode(), let a = Self.modeOrder.firstIndex(of: cur),
+                  let b = Self.modeOrder.firstIndex(of: name) else { return false }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: b > a ? 0.8 : 0.2, dy: 0.4))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: b > a ? 0.2 : 0.8, dy: 0.4)))
+            sleep(1)
+        }
+        return e.isSelected
+    }
+
+    /// Answers permission prompts (camera, microphone, photos) from the app or the system.
+    private func answerAlerts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<4 {
+            var answered = false
+            for q in [app.alerts, springboard.alerts] where q.firstMatch.exists {
+                for b in ["Allow Full Access", "Allow Access to All Photos", "Allow", "OK"] where q.buttons[b].exists {
+                    q.buttons[b].tap()
+                    answered = true
+                    break
+                }
+            }
+            if !answered { return }
+            sleep(1)
+        }
+    }
+
+    /// Settings rows below the fold (small screens, iPad form sheets) are scrolled into view first.
+    @discardableResult
+    private func tapRow(_ label: String) -> Bool {
+        let e = el(label)
+        for _ in 0..<4 {
+            if e.exists && e.isHittable { e.tap(); return true }
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+            sleep(1)
+        }
+        return false
+    }
+
+    private func back() {
+        let b = app.navigationBars.buttons.element(boundBy: 0)
+        if b.exists && b.label != "Done" { b.tap() }
+    }
+
     private func waitCamera() {
+        sleep(2)
+        answerAlerts()
         _ = el("Shutter").waitForExistence(timeout: 20)
-        app.tap()   // lets the interruption monitor answer any permission alert
+        answerAlerts()
         sleep(1)
     }
 
@@ -96,18 +165,23 @@ final class LumenUITests: XCTestCase {
         for (mode, check, name) in [("Mode VIDEO", "Video resolution", "video"), ("Mode PORTRAIT", "Portrait aperture", "portrait"),
                                     ("Mode PRO", "Pro ISO", "pro"), ("Mode ASTRO", "Night sky frames", "night-sky"),
                                     ("Mode PRO VIDEO", "Pro SPEED", "pro-video"), ("Mode PHOTO", "Show controls", "photo")] {
-            tap(mode)
+            selectMode(String(mode.dropFirst(5)))
             sleep(1)
             shot("02-mode-\(name)")
             record("Mode: \(name)", exists(check), "\(check) shown")
         }
         let shutter = el("Shutter")
-        tap("Mode VIDEO"); sleep(1)
+        selectMode("PHOTO")
+        let video = el("Mode VIDEO")
+        if video.waitForExistence(timeout: 3) { video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        sleep(1)
+        record("Tap a mode name on the carousel", video.isSelected, "PHOTO → VIDEO")
+        selectMode("VIDEO")
         record("Video shutter is a record button", (shutter.value as? String) == "Record", "\(shutter.value ?? "")")
         let before = el("Video frame rate").label
         tap("Video frame rate"); sleep(1)
         record("Video frame-rate pill cycles", exists("Video frame rate"), before)
-        tap("Mode PHOTO"); sleep(1)
+        selectMode("PHOTO")
         // swipe on the viewfinder to change mode
         app.swipeLeft()
         sleep(1)
@@ -152,7 +226,7 @@ final class LumenUITests: XCTestCase {
 
     func test4_PortraitAndPro() {
         waitCamera()
-        tap("Mode PORTRAIT"); sleep(1)
+        selectMode("PORTRAIT")
         tap("Portrait aperture"); sleep(1)
         let d = el("Aperture dial")
         let v0 = d.value as? String
@@ -162,7 +236,7 @@ final class LumenUITests: XCTestCase {
         shot("06-portrait-aperture")
         record("Portrait aperture dial", v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")
         tap("Hide controls")
-        tap("Mode PRO"); sleep(1)
+        selectMode("PRO")
         var changed = 0
         for p in ["ISO", "SPEED", "EV", "FOCUS", "WB"] {
             tap("Pro \(p)"); sleep(1)
@@ -184,7 +258,7 @@ final class LumenUITests: XCTestCase {
             sleep(1)
         }
         shot("08-presets")
-        record("Pro preset saved", exists("Night street"))
+        record("Pro preset saved", elStarting("Night street").waitForExistence(timeout: 4))
         tap("Done")
     }
 
@@ -195,7 +269,7 @@ final class LumenUITests: XCTestCase {
         record("Settings opens", app.navigationBars["Settings"].waitForExistence(timeout: 4))
         var pages = 0
         for page in ["Photo", "Video", "Portrait", "Night sky", "Viewfinder", "Haptics", "Cameras & lenses", "Hardware report", "About Lumen"] {
-            if tap(page) {
+            if tapRow(page) {
                 sleep(1)
                 shot("10-settings-\(page.lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "&", with: "and"))")
                 if page == "Video" {
@@ -205,22 +279,25 @@ final class LumenUITests: XCTestCase {
                         record("Bitrate 150 Mb/s offered", exists("150 Mb/s"))
                         shot("11-bitrates")
                         tap("150 Mb/s"); sleep(1)
-                        app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(1)
+                        if app.navigationBars["Bitrate"].exists { back(); sleep(1) }
+                        record("Bitrate 150 Mb/s selected", elStarting("Bitrate").label.contains("150") ||
+                               (elStarting("Bitrate").value as? String)?.contains("150") == true)
                     }
                 }
                 if page == "Viewfinder" {
                     let grid = app.switches["Grid"]
                     if grid.waitForExistence(timeout: 3) {
                         let v0 = grid.value as? String
-                        grid.tap()
+                        let knob = grid.switches.firstMatch.exists ? grid.switches.firstMatch : grid
+                        knob.tap()
                         sleep(1)
-                        record("Settings toggle (Grid)", v0 != (grid.value as? String))
-                        grid.tap()
+                        record("Settings toggle (Grid)", v0 != (grid.value as? String), "\(v0 ?? "-") → \((grid.value as? String) ?? "-")")
+                        knob.tap()
                     }
                 }
-                app.navigationBars.buttons.element(boundBy: 0).tap()
+                if !app.navigationBars["Settings"].exists { back() }
                 sleep(1)
-                pages += 1
+                if app.navigationBars["Settings"].waitForExistence(timeout: 3) { pages += 1 }
             }
         }
         record("Settings pages", pages == 9, "\(pages)/9 opened")
@@ -230,7 +307,9 @@ final class LumenUITests: XCTestCase {
 
     func test6_Gallery() {
         waitCamera()
-        tap("Gallery"); sleep(4)
+        tap("Gallery"); sleep(2)
+        answerAlerts()
+        sleep(3)
         shot("12-gallery")
         record("Gallery opens", exists("Gallery screen", wait: 6))
         let hasItems = exists("Share", wait: 6)

@@ -140,6 +140,7 @@ struct GalleryView: View {
     private func load() async {
         status = await LumenAssets.authorize()
         if status == .authorized || status == .limited {
+            await LumenAssets.seedForUITestIfAsked()
             let list = await Task.detached(priority: .userInitiated) { LumenAssets.fetch() }.value
             assets = list.reversed()
             if selection == nil || current == nil { selection = assets.last?.localIdentifier }
@@ -173,6 +174,7 @@ struct GalleryView: View {
                     ForEach(Array(assets.reversed().enumerated()), id: \.element.localIdentifier) { i, a in
                         GridCell(asset: a)
                             .id(a.localIdentifier)
+                            .accessibilityElement()
                             .accessibilityLabel("Item \(i + 1)")
                             .accessibilityAddTraits(.isButton)
                             .onTapGesture {

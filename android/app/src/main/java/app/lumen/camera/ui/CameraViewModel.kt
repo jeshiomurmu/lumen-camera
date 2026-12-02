@@ -432,6 +432,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (old.iso != c.iso || old.shutterNs != c.shutterNs || old.wbKelvin != c.wbKelvin || old.focusDiopters != c.focusDiopters) {
             perf("state pro iso=${c.iso} shutter=${c.shutterNs} wb=${c.wbKelvin} focus=${c.focusDiopters}")
         }
+        if (old.evSteps != c.evSteps) perf("state ev=${c.evSteps}")
         _ui.update { it.copy(controls = c) }
         val req = request(c)
         viewModelScope.launch(cam) { engine.applyControls(req) }

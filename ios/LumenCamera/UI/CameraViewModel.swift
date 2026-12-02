@@ -150,7 +150,6 @@ final class CameraViewModel: ObservableObject {
             .store(in: &bag)
         thermal.$state.receive(on: RunLoop.main).sink { [weak self] _ in self?.onThermal() }.store(in: &bag)
 
-        if ProcessInfo.processInfo.arguments.contains("-uitest-seed-gallery") { await seedGalleryForUITest() }
         ready = true
         motion.start()
         thermal.start()
@@ -604,26 +603,6 @@ final class CameraViewModel: ObservableObject {
         svc.queue.async { [weak self] in
             let rows = svc.hardwareReport()
             Task { @MainActor in self?.hardwareRows = extra + rows }
-        }
-    }
-
-    /// Saves three generated test images through the normal library path (UI tests only).
-    private func seedGalleryForUITest() async {
-        guard LumenAssets.ids.isEmpty else { return }
-        for i in 0..<3 {
-            let size = CGSize(width: 1200, height: 1600)
-            let img = UIGraphicsImageRenderer(size: size).image { ctx in
-                let hue = CGFloat(i) / 3
-                UIColor(hue: hue, saturation: 0.55, brightness: 0.9, alpha: 1).setFill()
-                ctx.fill(CGRect(origin: .zero, size: size))
-                UIColor(hue: hue + 0.15, saturation: 0.6, brightness: 0.5, alpha: 1).setFill()
-                ctx.cgContext.fillEllipse(in: CGRect(x: 300, y: 500, width: 600, height: 600))
-            }
-            guard let cg = img.cgImage,
-                  let enc = PhotoLibrary.encode(cg, orientation: 1, exif: [kCGImagePropertyExifUserComment as String: "UI test image \(i + 1)"],
-                                                tiff: [kCGImagePropertyTIFFSoftware as String: "Lumen Camera UI test"], quality: 0.9)
-            else { continue }
-            try? await PhotoLibrary.save(photo: enc.0, uti: enc.1)
         }
     }
 

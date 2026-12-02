@@ -76,6 +76,16 @@ tapd() {
   return 1
 }
 present() { dump; [ -n "$(find_xy "$1")" ]; }
+tapd_scroll() {  # like tapd, scrolling the list up to 3 times for rows below the fold
+  for k in 0 1 2 3 4 5 6; do
+    dump; XY=$(find_xy "$1")
+    if [ -n "$XY" ]; then adb shell input tap $XY; sleep 0.4; return 0; fi
+    if [ $k -lt 3 ]; then adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 35 / 100)) 300
+    else adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 75 / 100)) 300; fi
+    sleep 0.8
+  done
+  echo "  (label not found: $1)" >> "$F"; return 1
+}
 swipe_on() {  # swipe_on "label" dx dy
   dump; XY=$(find_xy "$1"); [ -z "$XY" ] && return 1
   set -- $XY "$2" "$3"
@@ -146,6 +156,7 @@ settings_toggle() {  # settings_toggle "Section" "Row"
   return $r
 }
 
+fg_app() { adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | grep -q app.lumen.camera; }
 # ---- 2) install, launch, resume -------------------------------------------------------------------
 adb install -r -g app.apk 2>&1 | tail -1 | tee "$R/install.txt"
 adb logcat -G 16M > /dev/null 2>&1 || true
@@ -153,7 +164,7 @@ adb logcat -c
 LT=$(adb shell am start -W -n app.lumen.camera/.MainActivity | tr -d '\r' | grep TotalTime | awk '{print $2}')
 sleep 8; dismiss
 shot 01-launch
-[ -n "$(adb shell pidof app.lumen.camera | tr -d '\r')" ] && check "Launch" 0 "cold start ${LT} ms" || check "Launch" 1 "not running"
+fg_app && check "Launch" 0 "cold start ${LT} ms" || check "Launch" 1 "not in front after launch"
 adb shell input keyevent KEYCODE_HOME; sleep 3
 adb shell am start -n app.lumen.camera/.MainActivity > /dev/null; sleep 6; dismiss
 N=$(perf_count "session mode")
@@ -296,12 +307,12 @@ mode_to VIDEO; sleep 4; shot 20-video
 present "Video resolution" && check "Video quick format pills" 0 "resolution + fps pills shown" || check "Video quick format pills" 1 "missing"
 M0=$(count mp4)
 INJ="0.5:-0.25:1.0"
-n=$(perf_count " record ")
+n=$(perf_count "^record ")
 shutter; sleep 2; shot 21-recording
 adb emu sensor set gyroscope $INJ > /dev/null 2>&1
 sleep 2; adb emu sensor set gyroscope 0:0:0 > /dev/null 2>&1
 sleep 2; shutter
-REQ=$(perf_wait " record " "$n" 10)
+REQ=$(perf_wait "^record " "$n" 10)
 for i in $(seq 1 120); do [ "$(count mp4)" -gt "$M0" ] && break; sleep 0.25; done
 v=$(newest mp4)
 if [ -n "$v" ] && [ "$(count mp4)" -gt "$M0" ]; then
@@ -360,12 +371,12 @@ ensure_app "gallery"
 tapd "Settings"; sleep 1.2; shot 30-settings
 NP=0
 for P in "Photo" "Video" "Portrait" "Cinema tools" "Viewfinder" "Night sky" "Shutter & feedback" "Cameras & lenses" "Hardware report" "About Lumen"; do
-  if tapd "Setting $P"; then
+  if tapd_scroll "Setting $P"; then
     sleep 1; shot "31-settings-$(echo "$P" | tr ' &' '__')"
     tapd "Back" && NP=$((NP + 1)); sleep 0.8
   fi
 done
-tapd "Setting Viewfinder"; sleep 0.8
+tapd_scroll "Setting Viewfinder"; sleep 0.8
 for O in "Grid" "Level" "Histogram"; do tapd "Setting $O"; sleep 0.3; done
 tapd "Done"; sleep 2; shot 32-overlays
 [ "$NP" = 10 ] && check "Settings pages" 0 "10/10 sections open and return" || check "Settings pages" 1 "$NP/10 sections"

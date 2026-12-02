@@ -11,18 +11,27 @@ mkdir -p "$R/screens"
 F="$R/functional.txt"
 : > "$F"
 
-pick() {  # pick "<regex>" -> device type identifier (newest match)
-  xcrun simctl list devicetypes -j | python3 -c '
-import json, re, sys
-want = re.compile(sys.argv[1])
-t = [d for d in json.load(sys.stdin)["devicetypes"] if want.search(d["name"])]
-print(t[-1]["identifier"] if t else "")' "$1"
-}
+# simulator types this iOS runtime supports (newest generation per pattern)
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
 import json, sys
 r = [x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"] == "iOS"]
 print(r[-1]["identifier"])')
-SMALL=$(pick '^iPhone (SE|16e|17e)')
+xcrun simctl list runtimes -j > /tmp/runtimes.json
+pick() {  # pick "<regex>" -> newest supported device type identifier
+  python3 - "$1" "$RUNTIME" <<'PY'
+import json, re, sys
+want, rt = re.compile(sys.argv[1]), sys.argv[2]
+r = [x for x in json.load(open("/tmp/runtimes.json"))["runtimes"] if x["identifier"] == rt][0]
+types = [d for d in r.get("supportedDeviceTypes", []) if want.search(d["name"])]
+def gen(d):
+    n = [int(x) for x in re.findall(r"\d+", d["name"])]
+    return n[0] if n else 0
+types.sort(key=gen)
+print(types[-1]["identifier"] if types else "")
+PY
+}
+SMALL=$(pick '^iPhone SE')
+[ -z "$SMALL" ] && SMALL=$(pick '^iPhone 1[6-9]e$')
 LARGE=$(pick '^iPhone \d+ Pro Max$')
 IPAD=$(pick '^iPad Pro 13')
 [ -z "$IPAD" ] && IPAD=$(pick '^iPad Air 13')
@@ -41,7 +50,7 @@ first=1
 for spec in "small:$SMALL" "large:$LARGE" "ipad:$IPAD"; do
   tag=${spec%%:*}; type=${spec#*:}
   [ -z "$type" ] && { echo "SKIP  $tag: no simulator type" | tee -a "$F"; continue; }
-  UDID=$(xcrun simctl create "Lumen-$tag" "$type" "$RUNTIME")
+  UDID=$(xcrun simctl create "Lumen-$tag" "$type" "$RUNTIME") || { echo "SKIP  $tag: cannot create $type" | tee -a "$F"; continue; }
   NAME=$(xcrun simctl list devices | grep "$UDID" | sed 's/ (.*//' | xargs)
   xcrun simctl boot "$UDID"
   xcrun simctl bootstatus "$UDID" -b > /dev/null
@@ -57,7 +66,7 @@ for spec in "small:$SMALL" "large:$LARGE" "ipad:$IPAD"; do
   fi
 
   xcrun simctl install "$UDID" "$APP"
-  for p in camera microphone photos; do xcrun simctl privacy "$UDID" grant "$p" app.lumen.camera || true; done
+  for p in camera microphone photos photos-add; do xcrun simctl privacy "$UDID" grant "$p" app.lumen.camera || true; done
   # launch time (cold start until the process is up and the first frame is drawn)
   t0=$(python3 -c 'import time;print(int(time.time()*1000))')
   xcrun simctl launch "$UDID" app.lumen.camera > /dev/null
@@ -72,6 +81,7 @@ for spec in "small:$SMALL" "large:$LARGE" "ipad:$IPAD"; do
   echo "--- $tag ($NAME) ---" >> "$F"
   grep -o 'LUMEN-UITEST .*' "uitest-$tag.log" | sed 's/^LUMEN-UITEST //' | awk '!seen[$0]++' >> "$F"
   grep -E "Executed [0-9]+ tests?" "uitest-$tag.log" | tail -1 | sed "s/^/      $tag: /" >> "$F"
+  grep -E "error: -\[|Failed to|not hittable" "uitest-$tag.log" | sed 's#.*/LumenUITests.swift:#line #' | awk '!seen[$0]++' | head -25 > "$R/uitest-errors-$tag.txt" || true
   # screenshots: written by the test runner, or exported from the result bundle
   if ! ls "$R/screens/$tag-"0[1-9]*.png > /dev/null 2>&1; then
     mkdir -p "att-$tag"

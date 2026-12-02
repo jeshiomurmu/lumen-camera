@@ -415,7 +415,7 @@ struct ModeCarousel: View {
                         .fixedSize()
                         .background(GeometryReader { g in Color.clear.preference(key: ModeWidthKey.self, value: [m: g.size.width]) })
                         .onTapGesture { if enabled && m != current { Haptics.tick(); onSelect(m) } }
-                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAddTraits(m == current ? [.isButton, .isSelected] : .isButton)
                         .accessibilityLabel("Mode \(m.rawValue)")
                 }
                 Text("MORE")
@@ -473,6 +473,7 @@ struct ModeColumn: View {
                     Text(m.title).font(.system(size: 13, weight: .semibold)).kerning(0.8)
                         .foregroundStyle(m == current ? LumenColors.accent : .white).overlayShadow()
                 }
+                .accessibilityAddTraits(m == current ? .isSelected : [])
                 .accessibilityLabel("Mode \(m.rawValue)")
             }
             Button { Haptics.tap(); onMore() } label: {
