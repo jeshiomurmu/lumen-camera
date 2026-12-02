@@ -145,4 +145,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/test-results
           git diff --cached --quiet || git commit -m "Device test results for ${GITHUB_SHA::7} [skip ci]"
-          git push
+          # docs-only commits may have landed meanwhile: replay the results on top
+          for i in 1 2 3; do git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push && break; sleep 5; done
