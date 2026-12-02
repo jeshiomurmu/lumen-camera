@@ -171,6 +171,24 @@ class SRExport(nn.Module):
         return self.d2s(out) + self.up(x)
 
 
+class SegExport(nn.Module):
+    """Portrait subject mask: LR-ASPP MobileNetV3-Large (torchvision, BSD-3-Clause, trained on
+    COCO with the 21 VOC classes). Input RGB 0..1; output = P(person) + P(cat) + P(dog)."""
+    def __init__(self, net):
+        super().__init__()
+        self.net = net
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+
+    def forward(self, x):
+        y = self.net((x - self.mean) / self.std)["out"]
+        p = torch.softmax(y, 1)
+        return p[:, 15:16] + p[:, 8:9] + p[:, 12:13]
+
+
+SEG_SIZE = 512
+
+
 # --------------------------------------------------------------------------
 def download(url, dst):
     if os.path.exists(dst):
@@ -381,6 +399,34 @@ def main():
         "license": "BSD-3-Clause", "source": URLS["srvgg"], "tile": None if args.dynamic else ST, "overlap": SO,
         "inputs": {"image": f"float32[1,3,{ST},{ST}] RGB 0..1" if not args.dynamic else "float32[1,3,H,W] RGB 0..1"},
         "outputs": {"upscaled": "float32[1,3,4H,4W]"}, "sha256": sha256(p_sr),
+        "random_weights": bool(args.random_weights)})
+
+    # ---- portrait segmentation ------------------------------------------------
+    from torchvision.models.segmentation import lraspp_mobilenet_v3_large, LRASPP_MobileNet_V3_Large_Weights
+    os.environ.setdefault("TORCH_HOME", args.cache)
+    seg_net = lraspp_mobilenet_v3_large(
+        weights=None if args.random_weights else LRASPP_MobileNet_V3_Large_Weights.COCO_WITH_VOC_LABELS_V1,
+        weights_backbone=None).eval()
+    seg = SegExport(seg_net).eval()
+    p_seg = os.path.join(args.out, "lumen_portrait_seg.onnx")
+    x = torch.rand(1, 3, SEG_SIZE, SEG_SIZE)
+    export(seg, (x,), p_seg, ["image"], ["subject"], None)
+    if args.coreml:
+        export_coreml(SegExport(seg_net), (x,), os.path.join(args.out, "lumen_portrait_seg.mlpackage"), ["image"], "subject")
+    print("portrait_seg ops:", op_types(p_seg))
+    sess3 = ort.InferenceSession(p_seg, providers=["CPUExecutionProvider"])
+    with torch.no_grad():
+        ref = seg(x).numpy()
+    got = sess3.run(None, {"image": x.numpy()})[0]
+    diff = float(np.abs(ref - got).max())
+    print(f"portrait_seg: torch vs onnxruntime max |diff| = {diff:.2e}, output {got.shape}")
+    assert got.shape == (1, 1, SEG_SIZE, SEG_SIZE) and diff < 1e-3, "ONNX parity failed for portrait segmentation"
+    assert 0.0 <= got.min() and got.max() <= 1.0 + 1e-4, "subject probability out of range"
+    manifest["models"].append({
+        "file": "lumen_portrait_seg.onnx", "task": "portrait_segmentation", "arch": "LR-ASPP MobileNetV3-Large (torchvision)",
+        "license": "BSD-3-Clause", "source": "torchvision LRASPP_MobileNet_V3_Large_Weights.COCO_WITH_VOC_LABELS_V1",
+        "inputs": {"image": f"float32[1,3,{SEG_SIZE},{SEG_SIZE}] RGB 0..1"},
+        "outputs": {"subject": f"float32[1,1,{SEG_SIZE},{SEG_SIZE}] P(person|cat|dog)"}, "sha256": sha256(p_seg),
         "random_weights": bool(args.random_weights)})
 
     with open(os.path.join(args.out, "manifest.json"), "w") as f:

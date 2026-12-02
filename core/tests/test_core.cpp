@@ -929,6 +929,87 @@ static void test_yuv_merge(bool perf) {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Portrait: textured background + round subject; coarse mask like a segmentation model.
+static void test_portrait(bool perf) {
+  std::printf("[portrait]\n");
+  const int W = 800, H = 600;
+  const float cx = 400, cy = 300, rad = 150;
+  auto inSubject = [&](float x, float y) { return (x - cx) * (x - cx) + (y - cy) * (y - cy) < rad * rad; };
+  std::vector<uint8_t> img(size_t(W) * H * 4), orig;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      uint8_t* p = &img[(size_t(y) * W + x) * 4];
+      if (inSubject(x + 0.5f, y + 0.5f)) {  // subject: warm red with fine texture
+        float t = 20 * hashf(x, y);
+        p[0] = uint8_t(200 + t); p[1] = uint8_t(60 + t); p[2] = uint8_t(50 + t);
+      } else {  // background: high-contrast blue/white checker (lots of detail)
+        bool c = ((x / 6) + (y / 6)) % 2;
+        p[0] = c ? 230 : 30; p[1] = c ? 230 : 60; p[2] = c ? 240 : 160;
+      }
+      p[3] = 255;
+    }
+  orig = img;
+  // 64x48 soft mask, like a segmentation model output
+  const int MW = 64, MH = 48;
+  std::vector<uint8_t> mask(MW * MH);
+  for (int y = 0; y < MH; ++y)
+    for (int x = 0; x < MW; ++x) {
+      float px = (x + 0.5f) * W / MW, py = (y + 0.5f) * H / MH;
+      float d = std::sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy)) - rad;
+      mask[y * MW + x] = uint8_t(clampf(0.5f - d / 25.f, 0.f, 1.f) * 255);
+    }
+  LumenPortraitStats st{};
+  CHECK(lumen_portrait(img.data(), W, H, W * 4, mask.data(), MW, MH, 12.f, &st) == LUMEN_OK, "portrait");
+  // background detail: mean |horizontal gradient| far from the subject, before vs after
+  auto detail = [&](const std::vector<uint8_t>& im) {
+    double g = 0; int n = 0;
+    for (int y = 10; y < H - 10; y += 2)
+      for (int x = 10; x < W - 14; x += 1) {
+        if (std::hypot(x - cx, y - cy) < rad + 60) continue;
+        const uint8_t* a = &im[(size_t(y) * W + x) * 4];
+        g += std::abs(int(a[0]) - int(a[12])) + std::abs(int(a[2]) - int(a[14])); ++n;
+      }
+    return g / n;
+  };
+  double d0 = detail(orig), d1 = detail(img);
+  // subject interior must be untouched
+  double se = 0; int n = 0;
+  for (int y = int(cy - rad + 20); y < int(cy + rad - 20); ++y)
+    for (int x = int(cx - rad + 20); x < int(cx + rad - 20); ++x) {
+      if (std::hypot(x - cx, y - cy) > rad - 20) continue;
+      for (int c = 0; c < 3; ++c) { double d = img[(size_t(y) * W + x) * 4 + c] - orig[(size_t(y) * W + x) * 4 + c]; se += d * d; }
+      n += 3;
+    }
+  double psnrSubject = se == 0 ? 99 : 10 * std::log10(255.0 * 255.0 / (se / n));
+  // halo: just outside the subject the background must not turn red
+  double redBand = 0; int nb = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      double d = std::hypot(x - cx, y - cy);
+      if (d < rad + 12 || d > rad + 30) continue;
+      const uint8_t* p = &img[(size_t(y) * W + x) * 4];
+      redBand += p[0] - p[2]; ++nb;
+    }
+  redBand /= nb;
+  std::printf("  background detail %.1f -> %.1f (%.0f%% removed), subject PSNR %.1f dB, halo red-blue %.1f (bg ~ -20), coverage %.2f\n",
+              d0, d1, 100 * (1 - d1 / d0), psnrSubject, redBand, st.subject_coverage);
+  CHECK(d1 < 0.25 * d0, "background still sharp %.1f vs %.1f", d1, d0);
+  CHECK(psnrSubject > 40, "subject changed %.1f dB", psnrSubject);
+  CHECK(redBand < 20, "subject colour bleeds into the background: %.1f", redBand);
+  CHECK(std::fabs(st.subject_coverage - 3.14159 * rad * rad / (W * H)) < 0.03, "coverage %.3f", st.subject_coverage);
+  CHECK(lumen_portrait(img.data(), W, H, W * 4, nullptr, MW, MH, 12.f, nullptr) == LUMEN_ERR_INVALID_ARG, "rejects null mask");
+  if (perf) {
+    const int PW = 4000, PH = 3000;
+    std::vector<uint8_t> big(size_t(PW) * PH * 4, 128);
+    auto t0 = std::chrono::steady_clock::now();
+    lumen_portrait(big.data(), PW, PH, PW * 4, mask.data(), MW, MH, 48.f, nullptr);
+    auto t1 = std::chrono::steady_clock::now();
+    std::printf("  12MP portrait: %.0f ms\n", std::chrono::duration<double, std::milli>(t1 - t0).count());
+  }
+}
+
 static void test_performance() {
   std::printf("[performance 12MP]\n");
   Camera cam;
@@ -974,6 +1055,7 @@ int main(int argc, char** argv) {
   test_astro(true);
   test_log_and_misc();
   test_yuv_merge(perf);
+  test_portrait(perf);
   if (perf) test_performance();
   if (std::getenv("LUMEN_DIAG")) diag_merge();
   std::printf("\n%d checks passed, %d failed\n", g_pass, g_fail);

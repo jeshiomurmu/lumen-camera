@@ -279,6 +279,18 @@ int32_t lumen_yuv_merge_render(LumenYuvMerge* m, uint8_t* rgba, int32_t rgba_str
                                LumenYuvMergeStats* stats);
 void lumen_yuv_merge_destroy(LumenYuvMerge* m);
 
+/* ---- Portrait depth effect --------------------------------------------- */
+typedef struct {
+  float subject_coverage; /* 0..1 share of the frame that is subject */
+} LumenPortraitStats;
+
+/* Blurs the background of an 8-bit RGBA image in place. mask: subject probability
+ * 0..255 at any resolution (from the segmentation model), covering the whole image.
+ * blur_radius: background blur in pixels at full resolution (~1-3% of the long side). */
+int32_t lumen_portrait(uint8_t* rgba, int32_t width, int32_t height, int32_t stride,
+                       const uint8_t* mask, int32_t mask_w, int32_t mask_h,
+                       float blur_radius, LumenPortraitStats* stats);
+
 /* ---- misc -------------------------------------------------------------- */
 /* Lumen Log curve used for Log video (Android TONEMAP_CURVE). */
 float lumen_log_encode(float linear);

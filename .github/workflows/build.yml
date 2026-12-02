@@ -32,9 +32,9 @@ jobs:
         with:
           python-version: "3.12"
       - if: steps.cache.outputs.cache-hit != 'true'
-        name: Export FFDNet + Real-ESRGAN
+        name: Export FFDNet + Real-ESRGAN + portrait segmentation
         run: |
-          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.0
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.0 torchvision==0.22.0
           pip install onnx onnxruntime numpy coremltools==9.0
           python tools/export_models.py --coreml --out models
       - uses: actions/upload-artifact@v4
