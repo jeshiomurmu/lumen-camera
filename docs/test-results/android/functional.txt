@@ -1,111 +1,64 @@
 PASS  Imaging core tests — 109 checks passed, 0 failed
-PASS  Launch — cold start 1652 ms
+FAIL  Launch — not running
 PASS  Resume — camera session reopened (2 sessions)
 PASS  Settings: pick a value — Photo > Engine > Phone processing
-      photo 1: shot kind=isp shutter_free=542ms saved=834ms aspect=3:4
-      photo 2: shot kind=isp shutter_free=425ms saved=598ms aspect=3:4
-      photo 3: shot kind=isp shutter_free=391ms saved=556ms aspect=3:4
-PASS  Photo (instant) — shutter_free=391ms saved=556ms
-PASS  Rapid shots — 5/5 saved within 3022 ms
+      photo 1: shot kind=isp shutter_free=992ms saved=1868ms aspect=3:4
+      photo 2: shot kind=isp shutter_free=656ms saved=2179ms aspect=3:4
+      photo 3: shot kind=isp shutter_free=608ms saved=721ms aspect=3:4
+PASS  Photo (instant) — shutter_free=608ms saved=721ms
+PASS  Rapid shots — 5/5 saved within 3537 ms
 PASS  Aspect 3:4 — saved 1856x1392 (long/short 1.333)
 PASS  Aspect 9:16 — saved 1280x720 (long/short 1.778)
 PASS  Aspect 1:1 — saved 1392x1392 (long/short 1.000)
 PASS  Aspect Full — saved 1280x576 (long/short 2.222)
 PASS  Exposure dial — state ev=1
-PASS  Self-timer 3 s — photo taken after 7103 ms
+PASS  Self-timer 3 s — photo taken after 3788 ms
 N/A   Look (live colour effect) — emulated camera offers no colour effects
 PASS  Flash / torch — state flash=TORCH
-PASS  Night (multi-frame) — shot kind=night-merge shutter_free=1680ms saved=5414ms aspect=3:4
+PASS  Night (multi-frame) — shot kind=night-merge shutter_free=1734ms saved=6855ms aspect=3:4
 PASS  Tap to focus — state focus=tap 0.50,0.48
-PASS  Exposure slider (drag after tap) — state ev=4
+PASS  Exposure slider (drag after tap) — state ev=3
 PASS  AE/AF lock (long press) — state focus=lock 0.50,0.48
       zoom stops: 1 2 4
 PASS  Zoom lens pills — state zoomStop=2
-PASS  Zoom wheel (drag) — state zoom=1.03
+PASS  Zoom wheel (drag) — state zoom=1.04
 N/A   Pinch zoom — adb cannot send two-finger gestures (pinch is wired to the same zoom call)
 PASS  Swipe viewfinder to change mode — state mode=VIDEO
 PASS  Portrait aperture dial — state aperture=2.2
-PASS  Portrait (segmentation + background blur) — portrait 1392x1856 f/2.0 segment=4823ms blur=1310ms coverage=0.000 · PORTRAIT_20261202_031456_486.jpg
-  (label not found: Mode PRO)
-  (label not found: Pro EV)
+PASS  Portrait (segmentation + background blur) — portrait 1392x1856 f/2.0 segment=3435ms blur=2246ms coverage=0.000 · PORTRAIT_20261202_035844_580.jpg
 FAIL  Pro: EV — no change
-  (label not found: Pro ISO)
-N/A   Pro: ISO — camera does not allow manual ISO
-  (label not found: Pro SPEED)
-N/A   Pro: shutter — camera does not allow manual shutter
-  (label not found: Pro FOCUS)
-N/A   Pro: manual focus — fixed-focus camera
-  (label not found: Pro WB)
-FAIL  Pro: white balance — no change
-PASS  Pro photo — shot kind=portrait shutter_free=276ms saved=4844ms aspect=3:4
-  (label not found: Pro presets)
-FAIL  Pro presets sheet — missing
-  (label not found: Settings)
-  (label not found: Done)
-  (label not found: Mode ASTRO)
-  (label not found: Shutter)
-FAIL  Night sky (astro stack) — 
-  (label not found: Setting Video)
-  (label not found: Setting Frame rate)
-FAIL  Frame-rate list (all camera rates) — empty
-  (label not found: Back)
-  (label not found: Setting Bitrate)
-  (label not found: Option 150 Mb/s)
-FAIL  Bitrate up to 150 Mb/s — option missing
-  (label not found: Setting Save gyro data (Gyroflow))
-  (label not found: Setting Save gyro data (Gyroflow))
-  (label not found: Done)
-  (label not found: Mode VIDEO)
-FAIL  Video quick format pills — missing
-  (label not found: Shutter)
-  (label not found: Shutter)
-FAIL  Video recording — no file
-  (label not found: Video frame rate)
-  (label not found: Mode PRO VIDEO)
-FAIL  Pro Video controls — missing
-  (label not found: Mode PHOTO)
-N/A   Switch camera (front) — no front camera
-  (label not found: Gallery)
-FAIL  Gallery opens — missing
-  (label not found: Details)
-FAIL  Gallery details (EXIF) — missing
-  (label not found: Done)
-  (label not found: All captures)
-FAIL  Gallery grid — 0 items
-  (label not found: Item )
-  (label not found: Delete)
-  (label not found: Delete)
-FAIL  Gallery delete — 16 → 16 files
-  (label not found: Close gallery)
-FAIL  Gallery close — needed back key
-  (label not found: Setting Photo)
-  (label not found: Setting Portrait)
-  (label not found: Setting Cinema tools)
-  (label not found: Setting Viewfinder)
-  (label not found: Setting Night sky)
+PASS  Pro: ISO — state pro iso=100 shutter=null wb=null focus=null
+PASS  Pro: shutter — state pro iso=160 shutter=41666 wb=null focus=null
+PASS  Pro: manual focus — state pro iso=160 shutter=83333 wb=null focus=0.0
+PASS  Pro: white balance — state pro iso=160 shutter=83333 wb=2000 focus=0.8333333
+PASS  Pro photo — shot kind=isp shutter_free=446ms saved=632ms aspect=3:4
+PASS  Pro presets sheet — opens
+PASS  Night sky (astro stack) — shot kind=astro-stack shutter_free=4199ms saved=4199ms aspect=3:4
+PASS  Frame-rate list (all camera rates) — 15 fps, 24 fps, 25 fps, 30 fps
+PASS  Bitrate up to 150 Mb/s — selected
+PASS  Video quick format pills — resolution + fps pills shown
+PASS  Video recording — codec_name=h264 width=1280 height=720 avg_frame_rate=6390000/315413 bit_rate=470204  · request: 
+      header: orientation=XYZ readout=33.332 ms video=VID_20261202_040310_678.mp4 vendor=Google id=sdk_gphone64_x86_64
+      samples: 1030 over 10.29 s = 100 Hz; first sample at -0.009 s from the first video frame; video 10.51 s
+      injected rotation [0.5, -0.25, 1.0] rad/s found in 201 samples (2.86 - 4.86 s)
+      accelerometer mid-clip: 0.00, 1.00, 0.08 g (|a| = 1.00 g)
+      Gyroflow parser (telemetry-parser): camera='Google' model='sdk gphone64 x86 64' 1030 gyro samples read, first 0.0 ms, last 10290.0 ms
+PASS  Gyro data (Gyroflow .gcsv) — samples: 1030 over 10.29 s = 100 Hz; first sample at -0.009 s from the first video frame; video 10.51 s
+PASS  Pro Video controls — shown
+PASS  Switch camera (front) — front photo: kind=isp
+PASS  Gallery opens — in-app viewer
+PASS  Gallery details (EXIF) — shown
+PASS  Gallery grid — 18 thumbnails on screen
+PASS  Gallery delete — 19 → 18 files
+PASS  Gallery close — back to camera
   (label not found: Setting Shutter & feedback)
   (label not found: Setting Cameras & lenses)
-  (label not found: Setting Hardware report)
-  (label not found: Setting About Lumen)
-  (label not found: Setting Viewfinder)
-  (label not found: Setting Grid)
-  (label not found: Setting Level)
-  (label not found: Setting Histogram)
-  (label not found: Done)
-PASS  Settings pages — all sections open; overlays toggled (see screenshot)
-  (label not found: Settings)
-  (label not found: Done)
-  (label not found: Settings)
-  (label not found: Done)
-  (label not found: Settings)
-  (label not found: Done)
-      frames: 7563 rendered, janky 7187 (95.03%), 50th 48ms, 90th 81ms
+FAIL  Settings pages — 8/10 sections
+      frames: 15691 rendered, janky 15325 (97.67%), 50th 61ms, 90th 93ms
 PASS  UI thread never blocked by the camera — 0 stalls
-FAIL  Layout: small phone (360×640 dp) — shutter missing
-FAIL  Layout: tablet portrait (800×1280 dp) — shutter missing
-FAIL  Layout: tablet landscape (side rail) — shutter missing
-  (label not found: Settings)
-  (label not found: Done)
+PASS  Layout: small phone (360×640 dp) — camera controls reachable
+PASS  Layout: tablet portrait (800×1280 dp) — ok
+PASS  Layout: tablet landscape (side rail) — ok
 PASS  No crashes — 0 fatal exceptions in the whole run
 
-SUMMARY: 26 passed, 17 failed, 6 not applicable on the emulator
+SUMMARY: 45 passed, 3 failed, 2 not applicable on the emulator

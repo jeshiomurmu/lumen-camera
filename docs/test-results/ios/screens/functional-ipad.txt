@@ -1,0 +1,30 @@
+PASS  Launch: camera screen — shutter, top bar and modes shown
+PASS  Top bar: settings
+PASS  Top bar: controls chevron
+PASS  Gallery button
+PASS  Mode carousel
+PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
+PASS  Shutter without a camera explains itself
+FAIL  Mode: video — Video resolution shown
+PASS  Mode: portrait — Portrait aperture shown
+FAIL  Mode: pro — Pro ISO shown
+PASS  Mode: night-sky — Night sky frames shown
+FAIL  Mode: pro-video — Pro SPEED shown
+PASS  Mode: photo — Show controls shown
+FAIL  Video shutter is a record button — Take photo
+PASS  Controls strip opens
+PASS  Aspect 9:16
+PASS  Aspect 1:1
+PASS  Aspect Full
+PASS  Aspect 3:4
+PASS  Exposure dial — +0.0 → +2.0
+PASS  Timer 3 s
+PASS  Night on/off
+PASS  Controls strip closes
+PASS  Zoom pill
+PASS  Settings opens
+PASS  Bitrate 150 Mb/s offered
+FAIL  Settings pages — 2/9 opened
+PASS  Settings closes
+PASS  Gallery opens
+FAIL  Gallery shows Lumen's saved photos — empty
