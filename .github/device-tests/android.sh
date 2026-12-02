@@ -4,7 +4,7 @@
 # tap changed the camera state, and saved files are checked. Results: one line per feature,
 # "PASS" / "FAIL" / "N/A" (not offered by the emulated camera), in functional.txt.
 set -u
-R=results/android
+R=${LUMEN_RESULTS:-results/android}
 T=.github/device-tests
 mkdir -p "$R/screens"
 F="$R/functional.txt"
@@ -19,9 +19,25 @@ check() {  # check "Feature" <0|1|2> "detail"   (0 pass, 1 fail, 2 n/a)
   esac
 }
 adb wait-for-device
+# phone profile (screen density) before anything is drawn
+[ -n "${LUMEN_DENSITY:-}" ] && adb shell wm density "$LUMEN_DENSITY"
 {
+  [ -n "${LUMEN_PROFILE:-}" ] && echo "profile: $LUMEN_PROFILE"
   echo "device: $(adb shell getprop ro.product.model | tr -d '\r') · Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"
-  echo "abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r') · cpus: $(adb shell nproc | tr -d '\r')"
+  echo "screen: $(adb shell wm size | tr -d '\r' | awk '{print $NF}' | tail -1) · density $(adb shell wm density | tr -d '\r' | awk '{print $NF}' | tail -1) dpi"
+  echo "abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r') · cpus: $(adb shell nproc | tr -d '\r') · RAM: $(adb shell cat /proc/meminfo | tr -d '\r' | awk '/MemTotal/ {printf "%.1f GB", $2/1048576}')"
+  adb shell dumpsys media.camera 2>/dev/null | tr -d '\r' | python3 -c '
+import re, sys
+t = sys.stdin.read()
+for cam, body in re.findall(r"== Camera HAL device device@[\d.]+/\w+/(\d+) \(v[\d.]+\) static information: ==(.*?)(?=== Camera HAL device|\Z)", t, re.S):
+    lvl = re.search(r"android.info.supportedHardwareLevel \(\w+\): byte\[1\]\s*\[\s*(\d+)", body)
+    caps = re.search(r"android.request.availableCapabilities \(\w+\): byte\[\d+\]\s*\[([^\]]*)\]", body)
+    face = re.search(r"android.lens.facing \(\w+\): byte\[1\]\s*\[\s*(\d+)", body)
+    names = {"0": "LIMITED", "1": "FULL", "2": "LEGACY", "3": "LEVEL_3", "4": "EXTERNAL"}
+    fac = {"0": "front", "1": "back", "2": "external"}.get(face.group(1) if face else "", "?")
+    raw = "RAW" if caps and re.search(r"\b3\b", caps.group(1)) else "no RAW"
+    print(f"camera {cam} ({fac}): {names.get(lvl.group(1) if lvl else '', '?')}, {raw}")
+' || true
 } > "$R/device.txt"
 cat "$R/device.txt"
 command -v ffprobe > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null) || true
@@ -182,6 +198,21 @@ for i in $(seq 1 80); do [ "$(count jpg)" -ge $((N0 + 5)) ] && break; sleep 0.25
 G=$(( $(count jpg) - N0 ))
 [ "$G" -ge 5 ] && check "Rapid shots" 0 "5/5 saved within $(( $(now_ms) - t0 )) ms" || check "Rapid shots" 1 "$G/5 saved"
 shot 02-photo
+# what the camera actually delivered: keep a small copy of a saved photo, measure its detail
+f=$(newest jpg); adb pull "/sdcard/DCIM/Lumen/$f" /tmp/sample.jpg > /dev/null 2>&1
+CS=$(python3 - /tmp/sample.jpg "$R/camera-sample.jpg" <<'PY'
+import sys
+try:
+    from PIL import Image, ImageStat
+except ImportError:
+    print("no PIL"); sys.exit()
+im = Image.open(sys.argv[1]); w, h = im.size
+g = im.convert("L"); st = ImageStat.Stat(g)
+im.thumbnail((720, 720)); im.save(sys.argv[2], quality=85)
+print(f"{w}x{h} · mean {st.mean[0]:.0f} · contrast (std) {st.stddev[0]:.1f}")
+PY
+)
+echo "$CS" | grep -q "contrast" && check "Camera picture saved" 0 "$CS (copy: camera-sample.jpg)" || check "Camera picture saved" 1 "$CS"
 
 # ---- 4) control strip: aspect, exposure, timer, look, flash, night ------------------------------------
 open_controls; shot 03-controls
@@ -401,7 +432,9 @@ adb shell settings put system accelerometer_rotation 0; adb shell settings put s
 shot 42-tablet-landscape
 present "Shutter" && check "Layout: tablet landscape (side rail)" 0 "ok" || check "Layout: tablet landscape (side rail)" 1 "shutter missing"
 tapd "Settings"; sleep 1.2; shot 43-tablet-settings; tapd "Done"; sleep 1
-adb shell settings put system user_rotation 0; adb shell wm size reset; adb shell wm density reset; sleep 4
+adb shell settings put system user_rotation 0; adb shell wm size reset; adb shell wm density reset
+[ -n "${LUMEN_DENSITY:-}" ] && adb shell wm density "$LUMEN_DENSITY"
+sleep 4
 
 # ---- wrap up ------------------------------------------------------------------------------------------------
 perf_lines > "$R/perf.txt"

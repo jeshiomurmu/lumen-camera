@@ -17,9 +17,23 @@ concurrency:
 
 jobs:
   android:
-    name: Android emulator
+    # Emulators set up like a Samsung Galaxy A16 5G: 1080×2340 screen at 450 dpi, 4 GB RAM,
+    # Android 16 (what the A16 runs now) and Android 14 (what it shipped with). The back camera
+    # is the emulator's 3D "virtual scene" room with a real photo of a person on its wall
+    # (NASA's public-domain astronaut portrait), instead of the synthetic test pattern.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 36
+            label: Android 16
+            results: android
+          - api: 34
+            label: Android 14
+            results: android-api34
+    name: Galaxy A16 profile · ${{ matrix.label }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -76,20 +90,30 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/*.apk ../app.apk
+      - name: Photo for the virtual room's wall (public domain, NASA)
+        run: curl -sSfL -o "$GITHUB_WORKSPACE/poster.jpg" https://raw.githubusercontent.com/pytorch/vision/main/gallery/assets/astronaut.jpg
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          LUMEN_RESULTS: results/${{ matrix.results }}
+          LUMEN_DENSITY: "450"
+          LUMEN_PROFILE: "Galaxy A16 5G profile: 1080×2340 at 450 dpi, 4 GB RAM, 3D virtual-scene back camera"
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -skin 1080x2340
+            -camera-back virtualscene -virtualscene-poster wall=${{ github.workspace }}/poster.jpg -camera-front emulated
           script: bash .github/device-tests/android.sh
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: results-android
-          path: results/android
+          name: results-${{ matrix.results }}
+          path: results/${{ matrix.results }}
 
   ios:
     name: iOS Simulator
@@ -136,8 +160,10 @@ jobs:
       - name: Commit to docs/test-results
         run: |
           mkdir -p docs/test-results
-          for p in android ios; do
-            if [ -d "incoming/results-$p" ]; then rm -rf "docs/test-results/$p"; cp -R "incoming/results-$p" "docs/test-results/$p"; fi
+          for d in incoming/results-*; do
+            [ -d "$d" ] || continue
+            p=${d#incoming/results-}
+            rm -rf "docs/test-results/$p"; cp -R "$d" "docs/test-results/$p"
           done
           date -u +"%Y-%m-%d %H:%M UTC" > docs/test-results/when.txt
           echo "${GITHUB_SHA::7}" > docs/test-results/commit.txt
