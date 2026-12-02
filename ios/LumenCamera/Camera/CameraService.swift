@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import CoreMedia
 import UIKit
 
@@ -434,7 +435,8 @@ final class CameraService: NSObject {
         let rc = AVCaptureDevice.RotationCoordinator(device: d, previewLayer: previewLayer)
         rotation = rc
         let layer = previewLayer
-        let apply: (CGFloat) -> Void = { angle in
+        let apply: (CGFloat) -> Void = { [weak self] angle in
+            self?.previewAngle = angle
             DispatchQueue.main.async {
                 if let c = layer?.connection, c.isVideoRotationAngleSupported(angle) { c.videoRotationAngle = angle }
             }
@@ -527,12 +529,15 @@ final class CameraService: NSObject {
         }
     }
 
-    func focus(atLayerPoint p: CGPoint, keepManualExposure: Bool) {
+    /// Focus and meter at a point of the preview. `lock` (long press) holds focus and exposure
+    /// there until the user taps again; otherwise the camera returns to continuous AF/AE later.
+    func focus(atLayerPoint p: CGPoint, keepManualExposure: Bool, lock: Bool = false) {
         guard let layer = previewLayer else { return }
         let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: p)
         queue.async {
             guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
             defer { d.unlockForConfiguration() }
+            d.isSubjectAreaChangeMonitoringEnabled = !lock
             if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
                 d.focusPointOfInterest = devicePoint
                 d.focusMode = .autoFocus
@@ -542,6 +547,67 @@ final class CameraService: NSObject {
                 d.exposureMode = .autoExpose
             }
         }
+        guard lock else { return }
+        // once AF/AE have settled on the point, hold them
+        queue.asyncAfter(deadline: .now() + 0.6) {
+            guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            if d.isFocusModeSupported(.locked) { d.focusMode = .locked }
+            if !keepManualExposure, d.isExposureModeSupported(.locked) { d.exposureMode = .locked }
+        }
+    }
+
+    /// Back to continuous auto focus / exposure over the whole frame.
+    func resetFocus(keepManualExposure: Bool) {
+        queue.async {
+            guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            let centre = CGPoint(x: 0.5, y: 0.5)
+            if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = centre }
+            if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
+            if !keepManualExposure {
+                if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = centre }
+                if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
+            }
+        }
+    }
+
+    /// Exposure compensation only (the sun slider next to the focus square).
+    func setExposureBias(_ ev: Float) {
+        queue.async {
+            guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            d.setExposureTargetBias(min(max(ev, d.minExposureTargetBias), d.maxExposureTargetBias), completionHandler: nil)
+        }
+    }
+
+    // ---- live snapshot (bridges mode / camera switches with a blurred still) ----------------------
+    private let snapLock = NSLock()
+    private var snap: CGImage?
+    private let snapContext = CIContext(options: [.cacheIntermediates: false])
+    private var previewAngle: CGFloat = 90
+
+    /// The newest small frame from the preview stream, upright as on screen.
+    var latestSnapshot: CGImage? {
+        snapLock.lock(); defer { snapLock.unlock() }
+        return snap
+    }
+
+    private func makeSnapshot(_ pb: CVPixelBuffer) {
+        var img = CIImage(cvPixelBuffer: pb)
+        let scale = 240 / max(img.extent.width, img.extent.height)
+        img = img.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let front = device?.position == .front
+        let o: CGImagePropertyOrientation
+        switch Int(previewAngle) {
+        case 0: o = front ? .upMirrored : .up
+        case 180: o = front ? .downMirrored : .down
+        case 270: o = front ? .rightMirrored : .left
+        default: o = front ? .leftMirrored : .right
+        }
+        img = img.oriented(o)
+        guard let cg = snapContext.createCGImage(img, from: img.extent) else { return }
+        snapLock.lock(); snap = cg; snapLock.unlock()
     }
 
     // ---- photo capture ------------------------------------------------------------------------
@@ -748,7 +814,9 @@ final class CameraService: NSObject {
 extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         frameCounter += 1
-        guard analysisEnabled, frameCounter % 6 == 0, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        if frameCounter % 8 == 0 { makeSnapshot(pb) }
+        guard analysisEnabled, frameCounter % 6 == 0 else { return }
         let mirrored = connection.isVideoMirrored != (device?.position == .front)
         onAnalysis?(pb, mirrored)
     }

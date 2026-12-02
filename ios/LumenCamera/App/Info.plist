@@ -28,6 +28,8 @@
 	<string>Lumen records sound with your videos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Lumen saves your photos and videos to your library.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Lumen shows the photos and videos it took in its own viewer. Choosing Limited Access is enough.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -45,5 +47,14 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIRequiresFullScreen</key>
+	<true/>
 </dict>
 </plist>

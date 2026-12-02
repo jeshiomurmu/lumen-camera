@@ -35,9 +35,12 @@ enum VideoColor: String, Codable, CaseIterable {
     case appleLog2 = "Apple Log 2"
 }
 
-/// Photo aspect ratio (portrait viewfinder shape); RAW and 4:3 keep the full sensor.
+/// Photo aspect ratio (portrait viewfinder shape); RAW keeps the full sensor.
 enum PhotoAspect: String, Codable, CaseIterable {
-    case r4x3 = "3:4", r16x9 = "9:16", r1x1 = "1:1"
+    case r4x3 = "3:4", r16x9 = "9:16", r1x1 = "1:1", full = "Full"
+
+    /// Long / short side of this screen, set by the camera screen (Full fills the display).
+    nonisolated(unsafe) static var screenRatio: CGFloat = 19.5 / 9
 
     /// Long side / short side in sensor pixels.
     var sensorRatio: CGFloat {
@@ -45,6 +48,7 @@ enum PhotoAspect: String, Codable, CaseIterable {
         case .r4x3: return 4.0 / 3.0
         case .r16x9: return 16.0 / 9.0
         case .r1x1: return 1
+        case .full: return max(4.0 / 3.0, Self.screenRatio)
         }
     }
 
@@ -52,11 +56,8 @@ enum PhotoAspect: String, Codable, CaseIterable {
     var viewfinder: CGFloat { 1 / sensorRatio }
 
     var next: PhotoAspect {
-        switch self {
-        case .r4x3: return .r16x9
-        case .r16x9: return .r1x1
-        case .r1x1: return .r4x3
-        }
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
     }
 }
 
@@ -107,10 +108,19 @@ struct AppSettings: Codable, Equatable {
     var zebras = false
     var level = true
     var timerSeconds = 0
+    // feedback
+    var haptics = true
 
     static func load() -> AppSettings {
-        guard let d = UserDefaults.standard.data(forKey: "settings"),
-              let s = try? JSONDecoder().decode(AppSettings.self, from: d) else { return AppSettings() }
+        guard let d = UserDefaults.standard.data(forKey: "settings") else { return AppSettings() }
+        if let s = try? JSONDecoder().decode(AppSettings.self, from: d) { return s }
+        // an older version wrote fewer keys: start from defaults and overlay what decodes
+        guard let old = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+              var base = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSettings()))) as? [String: Any]
+        else { return AppSettings() }
+        for (k, v) in old where base[k] != nil { base[k] = v }
+        guard let merged = try? JSONSerialization.data(withJSONObject: base),
+              let s = try? JSONDecoder().decode(AppSettings.self, from: merged) else { return AppSettings() }
         return s
     }
 

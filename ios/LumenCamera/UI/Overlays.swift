@@ -8,7 +8,6 @@ struct ViewfinderOverlays: View {
     let histogram: Bool
     let waveform: Bool
     let analysis: FrameAnalysis?
-    let focusPoint: CGPoint?
 
     var body: some View {
         ZStack {
@@ -28,7 +27,7 @@ struct ViewfinderOverlays: View {
                         p.move(to: CGPoint(x: 0, y: h * CGFloat(i) / 3))
                         p.addLine(to: CGPoint(x: w, y: h * CGFloat(i) / 3))
                     }
-                    ctx.stroke(p, with: .color(.white.opacity(0.35)), lineWidth: 0.7)
+                    ctx.stroke(p, with: .color(.white.opacity(0.38)), lineWidth: 0.6)
                 }
                 if level && abs(roll) < 30 {
                     let ok = abs(roll) < 1
@@ -38,17 +37,13 @@ struct ViewfinderOverlays: View {
                     let t = CGAffineTransform(translationX: w / 2, y: h / 2).rotated(by: CGFloat(-roll * .pi / 180))
                     ctx.stroke(line.applying(t), with: .color(ok ? LumenColors.good : .white.opacity(0.8)), lineWidth: ok ? 3 : 2)
                 }
-                if let f = focusPoint {
-                    let r: CGFloat = 34
-                    ctx.stroke(Path(roundedRect: CGRect(x: f.x - r, y: f.y - r, width: 2 * r, height: 2 * r), cornerRadius: 6),
-                               with: .color(LumenColors.accent), lineWidth: 1.5)
-                }
             }
             VStack {
                 HStack {
                     Spacer()
                     if histogram, let a = analysis, !a.luma.isEmpty {
                         HistogramView(analysis: a).frame(width: 112, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                 }
                 Spacer()
@@ -93,20 +88,6 @@ struct HistogramView: View {
             }
             ctx.fill(l, with: .color(.white.opacity(0.55)))
         }
-        .background(Color.black.opacity(0.53))
-    }
-}
-
-struct InfoText: View {
-    let text: String
-    var color: Color = .white
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+        .background(Color.black.opacity(0.4))
     }
 }

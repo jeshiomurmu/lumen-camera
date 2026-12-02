@@ -19,7 +19,7 @@ jobs:
   android:
     name: Android emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -94,7 +94,7 @@ jobs:
   ios:
     name: iOS Simulator
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -111,9 +111,10 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
           set -o pipefail
-          xcodebuild -project LumenCamera.xcodeproj -scheme LumenCamera -configuration Release \
+          xcodebuild -project LumenCamera.xcodeproj -scheme LumenCamera -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim \
-            CODE_SIGNING_ALLOWED=NO build | tail -5
+            build-for-testing > build-sim.log 2>&1 || { grep -E "error:" build-sim.log | head -60; exit 1; }
+          tail -3 build-sim.log
       - name: Run in the Simulator
         run: bash .github/device-tests/ios.sh
       - uses: actions/upload-artifact@v4

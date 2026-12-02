@@ -13,11 +13,14 @@ import Foundation
 final class AiEngine {
     static let denoiseName = "lumen_denoise"
     static let srName = "lumen_sr_x4"
+    static let segName = "lumen_portrait_seg"
+    static let segSize = 512
     static let denoiseTile = 256, denoiseOverlap = 32
     static let srTile = 192, srOverlap = 40
 
     private var denoiser: MLModel?
     private var upscaler: MLModel?
+    private var segmenter: MLModel?
     private let lock = NSLock()
 
     private static func modelURL(_ name: String) -> URL? {
@@ -30,6 +33,7 @@ final class AiEngine {
 
     var hasDenoiser: Bool { Self.modelURL(Self.denoiseName) != nil }
     var hasUpscaler: Bool { Self.modelURL(Self.srName) != nil }
+    var hasSegmenter: Bool { Self.modelURL(Self.segName) != nil }
 
     private func load(_ name: String) throws -> MLModel {
         guard let url = Self.modelURL(name) else {
@@ -44,6 +48,7 @@ final class AiEngine {
         lock.lock()
         denoiser = nil
         upscaler = nil
+        segmenter = nil
         lock.unlock()
     }
 
@@ -87,6 +92,48 @@ final class AiEngine {
             return v
         }
         return dst.cgImage(colorSpace: image.colorSpace) ?? image
+    }
+
+    /// Portrait subject mask (person, cat or dog) for an upright image: segSize² bytes,
+    /// 0 = background, 255 = subject. The image is squeezed to the square model input and the
+    /// mask maps back over the whole frame (same contract as the Android app).
+    func segment(_ image: CGImage) throws -> [UInt8] {
+        lock.lock()
+        defer { lock.unlock() }
+        if segmenter == nil { segmenter = try load(Self.segName) }
+        guard let model = segmenter else { throw CameraError.captureFailed("no segmentation model") }
+        let n = Self.segSize
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        let ok = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        if !ok { throw CameraError.captureFailed("cannot read image") }
+        let input = try MLMultiArray(shape: [1, 3, NSNumber(value: n), NSNumber(value: n)], dataType: .float32)
+        let f = input.dataPointer.bindMemory(to: Float.self, capacity: 3 * n * n)
+        let plane = n * n
+        for i in 0..<plane {
+            f[i] = Float(px[i * 4]) * (1 / 255)
+            f[plane + i] = Float(px[i * 4 + 1]) * (1 / 255)
+            f[2 * plane + i] = Float(px[i * 4 + 2]) * (1 / 255)
+        }
+        let out = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": input]))
+        guard let m = out.featureValue(for: "subject")?.multiArrayValue else { throw CameraError.captureFailed("no mask") }
+        var mask = [UInt8](repeating: 0, count: plane)
+        let st = m.strides.map { $0.intValue }
+        let rs = st[st.count - 2], xs = st[st.count - 1]
+        func put(_ i: Int, _ v: Float) { mask[i] = UInt8(max(0, min(255, v * 255 + 0.5))) }
+        if m.dataType == .float32 {
+            let r = m.dataPointer.bindMemory(to: Float.self, capacity: m.count)
+            for y in 0..<n { for x in 0..<n { put(y * n + x, r[y * rs + x * xs]) } }
+        } else {
+            for y in 0..<n { for x in 0..<n { put(y * n + x, m[[0, 0, NSNumber(value: y), NSNumber(value: x)]].floatValue) } }
+        }
+        return mask
     }
 
     // MARK: - tiling (fixed tile, edge-clamped context)

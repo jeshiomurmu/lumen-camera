@@ -251,10 +251,17 @@ final class PhotoPipeline {
               let data = main.fileDataRepresentation() else { throw CameraError.captureFailed("no photo data") }
         let rawData = photos.first(where: { $0.isRawPhoto })?.fileDataRepresentation()
 
-        // Portrait: depth-of-field from the depth map + person matte (Core Image).
-        if mode == .portrait, let rendered = renderPortrait(data, aperture: aperture) {
-            try await PhotoLibrary.save(photo: rendered, uti: .heic, raw: nil)
-            return Self.outputFromEncoded(rendered, message: String(format: "Portrait · ƒ%.1f", aperture))
+        // Portrait: depth-of-field from the depth map + person matte (Core Image); cameras
+        // without depth use Lumen's own subject segmentation + lens blur (as on Android).
+        if mode == .portrait {
+            if let rendered = renderPortrait(data, aperture: aperture) {
+                try await PhotoLibrary.save(photo: rendered, uti: .heic, raw: nil)
+                return Self.outputFromEncoded(rendered, message: String(format: "Portrait · ƒ%.1f", aperture))
+            }
+            if let (encoded, note) = segmentPortrait(data, aperture: aperture, aspect: ctx.aspect, quality: ctx.settings.heicQuality) {
+                try await PhotoLibrary.save(photo: encoded, uti: .heic, raw: nil)
+                return Self.outputFromEncoded(encoded, message: note)
+            }
         }
         if ctx.aspect != .r4x3, let cropped = Self.recropEncoded(data, ctx.aspect, quality: ctx.settings.heicQuality) {
             try await PhotoLibrary.save(photo: cropped, uti: .heic, raw: rawData)
@@ -313,6 +320,54 @@ final class PhotoPipeline {
             }
         }
         return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
+    /// Portrait without a depth camera: upright image -> subject mask (Core ML) -> guided-filter
+    /// refinement and lens blur in the shared C++ core -> HEIC with the original metadata.
+    func segmentPortrait(_ data: Data, aperture: Float, aspect: PhotoAspect, quality: Double) -> (Data, String)? {
+        guard ai.hasSegmenter, let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let props = (CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any]) ?? [:]
+        let w0 = props[kCGImagePropertyPixelWidth as String] as? Int ?? 4032
+        let h0 = props[kCGImagePropertyPixelHeight as String] as? Int ?? 3024
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                     kCGImageSourceCreateThumbnailWithTransform: true,
+                                     kCGImageSourceThumbnailMaxPixelSize: max(w0, h0)]
+        guard let upright0 = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        let upright = Self.cropAspect(upright0, aspect)
+        var rgba: RGBAImage
+        do { rgba = try RGBAImage(upright) } catch { return nil }
+        let t0 = Date()
+        guard let mask = try? ai.segment(upright) else { return nil }
+        let t1 = Date()
+        let radius = Float(max(rgba.width, rgba.height)) * 0.042 / min(max(aperture, 1), 16)
+        var stats = LumenPortraitStats(subject_coverage: 0)
+        let w = Int32(rgba.width), h = Int32(rgba.height), st = Int32(rgba.stride)
+        let n = Int32(AiEngine.segSize)
+        let rc = rgba.data.withUnsafeMutableBufferPointer { px in
+            mask.withUnsafeBufferPointer { m in
+                lumen_portrait(px.baseAddress, w, h, st, m.baseAddress, n, n, radius, &stats)
+            }
+        }
+        let t2 = Date()
+        NSLog("LumenPerf portrait %dx%d f/%.1f segment=%.0fms blur=%.0fms coverage=%.3f", rgba.width, rgba.height,
+              aperture, t1.timeIntervalSince(t0) * 1000, t2.timeIntervalSince(t1) * 1000, stats.subject_coverage)
+        guard rc == 0, let cg = rgba.cgImage(colorSpace: upright.colorSpace) else { return nil }
+        var p = props
+        p[kCGImagePropertyOrientation as String] = 1
+        p[kCGImageDestinationLossyCompressionQuality as String] = quality
+        p[kCGImagePropertyPixelWidth as String] = cg.width
+        p[kCGImagePropertyPixelHeight as String] = cg.height
+        if var tiff = p[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
+            tiff[kCGImagePropertyTIFFOrientation as String] = 1
+            p[kCGImagePropertyTIFFDictionary as String] = tiff
+        }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.heic.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, cg, p as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        let note = stats.subject_coverage < 0.005 ? "Portrait: no person or pet found, saved without blur"
+            : String(format: "Portrait · ƒ%.1f", aperture)
+        return (out as Data, note)
     }
 
     // MARK: - Lumen burst

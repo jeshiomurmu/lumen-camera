@@ -382,6 +382,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.recording || _ui.value.busy) return
         if (m == _ui.value.mode && _ui.value.extension == null) return
         perf("state mode=$m")
+        if (m == Mode.PORTRAIT) bg.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { ai.warmSegmenter() } }
         _ui.update {
             it.copy(
                 mode = m,
@@ -984,7 +985,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         val out = mutableListOf<Pair<String, String>>()
         out += "Imaging core" to NativeCore.version()
-        out += "AI models" to "denoise=${ai.hasDenoiser()} · AI zoom=${ai.hasUpscaler()}"
+        out += "AI models" to "denoise=${ai.hasDenoiser()} · AI zoom=${ai.hasUpscaler()} · portrait=${ai.hasSegmenter()}"
         s.cameras.forEach { c -> out += c.report(); out += "" to "" }
         EncoderCatalog.describe().forEach { out += "Encoder" to it }
         return out

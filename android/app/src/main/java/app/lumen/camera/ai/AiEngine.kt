@@ -26,8 +26,11 @@ class AiEngine(private val context: Context) {
     fun hasUpscaler(): Boolean = assetExists(SR)
     fun hasSegmenter(): Boolean = assetExists(SEG)
 
+    /** Loads the portrait model ahead of the first shot (called when Portrait is selected). */
+    fun warmSegmenter() { if (hasSegmenter()) segmenterSession() }
+
     @Synchronized
-    private fun segmenterSession(): OrtSession = segmenter ?: session(SEG).also { segmenter = it }
+    private fun segmenterSession(): OrtSession = segmenter ?: session(SEG, nnapi = false).also { segmenter = it }
 
     /**
      * Portrait subject mask (person, cat or dog) for an upright image: SEG_SIZE x SEG_SIZE bytes,
@@ -57,12 +60,17 @@ class AiEngine(private val context: Context) {
     private fun assetExists(name: String): Boolean =
         try { context.assets.open("models/$name").use { true } } catch (_: Exception) { false }
 
-    private fun session(name: String): OrtSession {
+    /**
+     * nnapi = false keeps a model on ONNX Runtime's own ARM CPU kernels. The portrait model's
+     * MobileNet ops are fast there, while NNAPI can fall back to a slow reference driver
+     * (4.8 s for one mask on the test emulator) on phones without a matching accelerator.
+     */
+    private fun session(name: String, nnapi: Boolean = true): OrtSession {
         val bytes = context.assets.open("models/$name").use { it.readBytes() }
         val opts = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 8))
-            try { addNnapi() } catch (e: Exception) { Log.i(TAG, "NNAPI unavailable, using CPU: $e") }
+            if (nnapi) try { addNnapi() } catch (e: Exception) { Log.i(TAG, "NNAPI unavailable, using CPU: $e") }
         }
         return env.createSession(bytes, opts)
     }

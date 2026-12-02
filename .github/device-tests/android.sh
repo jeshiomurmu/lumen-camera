@@ -43,9 +43,10 @@ W=${SIZE%x*}; H=${SIZE#*x}
 dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml > /dev/null 2>&1; }
 # centre of the element whose content-desc (or text) is $1 (exact match preferred, else prefix)
 find_xy() {
-  python3 - "$1" <<'PY'
+  python3 - "$@" <<'PY'
 import re, sys
 want = sys.argv[1]
+exact = len(sys.argv) > 2
 try: xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
 except Exception: print(""); sys.exit()
 best = None
@@ -60,7 +61,7 @@ for m in re.finditer(r'<node[^>]*>', xml):
         x1, y1, x2, y2 = map(int, b.groups())
         if desc == want:
             print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}"); sys.exit()
-        if best is None and desc.startswith(want):
+        if not exact and best is None and desc.startswith(want):
             best = ((x1 + x2) // 2, (y1 + y2) // 2)
 print(f"{best[0]} {best[1]}" if best else "")
 PY
@@ -103,6 +104,32 @@ take() {  # take KIND_PATTERN TIMEOUT -> perf line of the shot
   local n; n=$(perf_count "shot kind")
   shutter
   perf_wait "shot kind" "$n" "${2:-90}"
+}
+fg_app() { adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | grep -q app.lumen.camera; }
+ensure_app() {  # brings the camera back if a step left the app (counted as a failure by that step)
+  if ! fg_app; then
+    log "      (app was not in front after: $1 — relaunching)"
+    adb shell am start -n app.lumen.camera/.MainActivity > /dev/null; sleep 5; dismiss
+  fi
+}
+MODE_ORDER="ASTRO PORTRAIT PHOTO VIDEO PRO PRO_VIDEO"
+cur_mode() { perf_lines | grep -o "state mode=[A-Z_]*" | tail -1 | sed 's/state mode=//'; }
+mode_idx() { local i=0; for m in $MODE_ORDER; do [ "$m" = "$1" ] && { echo $i; return; }; i=$((i + 1)); done; echo 2; }
+mode_to() {  # mode_to PRO_VIDEO : tap the mode if it is on screen, else swipe the viewfinder towards it
+  local want="$1" label="${1/_/ }"
+  for t in 1 2 3 4 5 6; do
+    local c; c=$(cur_mode); [ -z "$c" ] && c=PHOTO
+    [ "$c" = "$want" ] && return 0
+    dump; XY=$(find_xy "Mode $label" exact)
+    if [ -n "$XY" ]; then adb shell input tap $XY
+    else
+      local d=$(( $(mode_idx "$want") - $(mode_idx "$c") ))
+      if [ $d -gt 0 ]; then adb shell input swipe $((W * 3 / 4)) $((H * 40 / 100)) $((W / 4)) $((H * 40 / 100)) 200
+      else adb shell input swipe $((W / 4)) $((H * 40 / 100)) $((W * 3 / 4)) $((H * 40 / 100)) 200; fi
+    fi
+    sleep 2.5
+  done
+  [ "$(cur_mode)" = "$want" ]
 }
 open_controls() { present "Hide controls" || tapd "Show controls"; sleep 0.5; }
 close_controls() { present "Hide controls" && tapd "Hide controls"; sleep 0.4; }
@@ -165,7 +192,8 @@ S=$(state_after "state ev=" swipe_on "Exposure dial" -160 0)
 [ -n "$S" ] && check "Exposure dial" 0 "$S" || check "Exposure dial" 1 "no EV change"
 shot 05-exposure
 tapd "Control timer"; sleep 0.6; tapd "Timer 3 s"; sleep 0.5
-n=$(perf_count "shot kind"); t0=$(now_ms); shutter; sleep 1.2; shot 06-timer-countdown
+dump; SXY=$(find_xy "Shutter")
+n=$(perf_count "shot kind"); t0=$(now_ms); adb shell input tap $SXY; sleep 1.2; shot 06-timer-countdown
 L=$(perf_wait "shot kind" "$n" 30); dt=$(( $(now_ms) - t0 ))
 [ -n "$L" ] && [ "$dt" -ge 2900 ] && check "Self-timer 3 s" 0 "photo taken after $dt ms" || check "Self-timer 3 s" 1 "after $dt ms: $L"
 tapd "Timer Off"; sleep 0.4
@@ -215,7 +243,7 @@ tapd "Zoom 1"; sleep 1
 # ---- 6) modes -----------------------------------------------------------------------------------------
 S=$(state_after "state mode=" adb shell input swipe $((W * 3 / 4)) $PY $((W / 4)) $PY 250); sleep 2
 [ -n "$S" ] && check "Swipe viewfinder to change mode" 0 "$S" || check "Swipe viewfinder to change mode" 1 "no change"
-tapd "Mode PORTRAIT"; sleep 3; shot 12-portrait
+mode_to PORTRAIT; sleep 3; shot 12-portrait
 open_controls; tapd "Control aperture" || true; sleep 0.5
 S=$(state_after "state aperture=" swipe_on "Aperture dial" 120 0); shot 13-aperture
 [ -n "$S" ] && check "Portrait aperture dial" 0 "$S" || check "Portrait aperture dial" 1 "no change"
@@ -223,7 +251,7 @@ close_controls
 n=$(perf_count "portrait "); L=$(take "shot kind" 60); P=$(perf_wait "portrait " "$n" 60)
 sleep 1; PF=$(newest PORTRAIT)
 [ -n "$PF" ] && [ -n "$P" ] && check "Portrait (segmentation + background blur)" 0 "$P · $PF" || check "Portrait (segmentation + background blur)" 1 "$L | $P | file=$PF"
-tapd "Mode PRO"; sleep 3; shot 14-pro
+mode_to PRO; sleep 2; shot 14-pro
 tapd "Pro EV"; sleep 0.5
 S=$(state_after "state ev=" swipe_on "EV dial" -150 0); [ -n "$S" ] && check "Pro: EV" 0 "$S" || check "Pro: EV" 1 "no change"
 tapd "Pro ISO"; sleep 0.5
@@ -243,13 +271,15 @@ S=$(state_after "state pro" swipe_on "White balance dial" -150 0); [ -n "$S" ] &
 shot 15-pro-dial
 L=$(take "shot kind" 90); [ -n "$L" ] && check "Pro photo" 0 "$L" || check "Pro photo" 1 "no shot"
 tapd "Pro presets"; sleep 1.2; shot 16-presets
-present "Presets sheet" && check "Pro presets sheet" 0 "opens" || check "Pro presets sheet" 1 "missing"
-adb shell input keyevent KEYCODE_BACK; sleep 1
+if present "Presets sheet"; then check "Pro presets sheet" 0 "opens"; adb shell input keyevent KEYCODE_BACK; sleep 1
+else check "Pro presets sheet" 1 "missing"; fi
+ensure_app "presets"
 settings_pick "Night sky" "Frames" "10" > /dev/null
-tapd "Mode ASTRO"; sleep 4; shot 17-astro
+mode_to ASTRO; sleep 4; shot 17-astro
 L=$(take "shot kind" 240); sleep 1
 echo "$L" | grep -q "kind=astro" && check "Night sky (astro stack)" 0 "$L" || check "Night sky (astro stack)" 1 "$L"
 
+ensure_app "photo modes"
 # ---- 7) video: 150 Mb/s, gyro log, recording, frame rates ----------------------------------------------
 tapd "Settings" && sleep 1.2 && tapd "Setting Video" && sleep 1 && shot 18-settings-video
 tapd "Setting Frame rate"; sleep 1; shot 19-frame-rates
@@ -262,7 +292,7 @@ tapd "Option 150 Mb/s" && check "Bitrate up to 150 Mb/s" 0 "selected" || check "
 sleep 0.8
 tapd "Setting Save gyro data (Gyroflow)" || { adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 3 / 10)) 300; sleep 1; tapd "Setting Save gyro data (Gyroflow)"; }
 sleep 0.6; tapd "Done"; sleep 1.5
-tapd "Mode VIDEO"; sleep 4; shot 20-video
+mode_to VIDEO; sleep 4; shot 20-video
 present "Video resolution" && check "Video quick format pills" 0 "resolution + fps pills shown" || check "Video quick format pills" 1 "missing"
 M0=$(count mp4)
 INJ="0.5:-0.25:1.0"
@@ -292,10 +322,11 @@ if [ -n "$v" ] && [ "$(count mp4)" -gt "$M0" ]; then
 else check "Video recording" 1 "no file"; fi
 rm -f "$R/video.mp4"
 S=$(state_after "Video" tapd "Video frame rate"); sleep 2
-tapd "Mode PRO VIDEO"; sleep 4; shot 22-pro-video
+mode_to PRO_VIDEO; sleep 4; shot 22-pro-video
 present "Pro SPEED" && check "Pro Video controls" 0 "shown" || check "Pro Video controls" 1 "missing"
-tapd "Mode PHOTO"; sleep 3
+mode_to PHOTO; sleep 3
 
+ensure_app "video"
 # ---- 8) switch camera ---------------------------------------------------------------------------------
 if present "Switch camera"; then
   S=$(state_after "state flip" tapd "Switch camera"); sleep 3; shot 23-front
@@ -304,6 +335,7 @@ if present "Switch camera"; then
   tapd "Switch camera"; sleep 3
 else check "Switch camera (front)" 2 "no front camera"; fi
 
+ensure_app "switch camera"
 # ---- 9) gallery ---------------------------------------------------------------------------------------
 tapd "Gallery"; sleep 2.5; shot 24-gallery
 present "Gallery screen" && check "Gallery opens" 0 "in-app viewer" || check "Gallery opens" 1 "missing"
@@ -320,17 +352,24 @@ tapd "Delete"; sleep 1; shot 28-delete-confirm; tapd "Delete"; sleep 2
 A=$(adb shell "ls /sdcard/DCIM/Lumen | wc -l" | tr -d '\r')
 [ "$A" -lt "$B" ] && check "Gallery delete" 0 "$B → $A files" || check "Gallery delete" 1 "$B → $A files"
 tapd "Close gallery"; sleep 1.5
-present "Shutter" && check "Gallery close" 0 "back to camera" || { adb shell input keyevent KEYCODE_BACK; check "Gallery close" 1 "needed back key"; }
+if present "Shutter"; then check "Gallery close" 0 "back to camera"
+else present "Gallery screen" && adb shell input keyevent KEYCODE_BACK; check "Gallery close" 1 "close button did not return"; fi
+ensure_app "gallery"
 
 # ---- 10) settings pages ----------------------------------------------------------------------------------
 tapd "Settings"; sleep 1.2; shot 30-settings
-for P in "Photo" "Portrait" "Cinema tools" "Viewfinder" "Night sky" "Shutter & feedback" "Cameras & lenses" "Hardware report" "About Lumen"; do
-  tapd "Setting $P" && sleep 1 && shot "31-settings-$(echo "$P" | tr ' &' '__')" && tapd "Back" && sleep 0.8
+NP=0
+for P in "Photo" "Video" "Portrait" "Cinema tools" "Viewfinder" "Night sky" "Shutter & feedback" "Cameras & lenses" "Hardware report" "About Lumen"; do
+  if tapd "Setting $P"; then
+    sleep 1; shot "31-settings-$(echo "$P" | tr ' &' '__')"
+    tapd "Back" && NP=$((NP + 1)); sleep 0.8
+  fi
 done
 tapd "Setting Viewfinder"; sleep 0.8
 for O in "Grid" "Level" "Histogram"; do tapd "Setting $O"; sleep 0.3; done
 tapd "Done"; sleep 2; shot 32-overlays
-check "Settings pages" 0 "all sections open; overlays toggled (see screenshot)"
+[ "$NP" = 10 ] && check "Settings pages" 0 "10/10 sections open and return" || check "Settings pages" 1 "$NP/10 sections"
+ensure_app "settings"
 settings_toggle "Viewfinder" "Grid" > /dev/null; settings_toggle "Viewfinder" "Level" > /dev/null; settings_toggle "Viewfinder" "Histogram" > /dev/null
 
 # ---- 11) smoothness of everything above --------------------------------------------------------------------
@@ -339,6 +378,7 @@ log "      frames: $(grep -m1 'Total frames rendered' /tmp/gfx.txt | awk -F': ' 
 BL=$(adb logcat -d | grep -c 'contention with owner main.*CameraDeviceImpl' || true)
 [ "$BL" = 0 ] && check "UI thread never blocked by the camera" 0 "0 stalls" || check "UI thread never blocked by the camera" 1 "$BL stalls"
 
+ensure_app "smoothness"
 # ---- 12) screen sizes -------------------------------------------------------------------------------------
 resize() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 5; dismiss; }
 resize 720x1280 320;  shot 40-small-phone-360x640dp

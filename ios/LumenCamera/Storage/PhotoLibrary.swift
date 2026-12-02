@@ -15,8 +15,10 @@ enum PhotoLibrary {
     /// which Photos shows as a RAW + HEIC pair.
     static func save(photo: Data, uti: UTType, raw: Data? = nil) async throws {
         guard await requestAccess() else { throw CameraError.captureFailed("Allow Lumen to add photos in Settings › Privacy › Photos") }
+        var id: String?
         try await PHPhotoLibrary.shared().performChanges {
             let req = PHAssetCreationRequest.forAsset()
+            id = req.placeholderForCreatedAsset?.localIdentifier
             let o = PHAssetResourceCreationOptions()
             o.uniformTypeIdentifier = uti.identifier
             req.addResource(with: .photo, data: photo, options: o)
@@ -26,15 +28,20 @@ enum PhotoLibrary {
                 req.addResource(with: .alternatePhoto, data: raw, options: ro)
             }
         }
+        if let id { LumenAssets.add(id) }
     }
 
     static func saveVideo(_ url: URL) async throws {
         guard await requestAccess() else { throw CameraError.captureFailed("Allow Lumen to add videos in Settings › Privacy › Photos") }
+        var id: String?
         try await PHPhotoLibrary.shared().performChanges {
             let o = PHAssetResourceCreationOptions()
             o.shouldMoveFile = true  // ProRes files can be many GB: move, don't copy
-            PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: o)
+            let req = PHAssetCreationRequest.forAsset()
+            id = req.placeholderForCreatedAsset?.localIdentifier
+            req.addResource(with: .video, fileURL: url, options: o)
         }
+        if let id { LumenAssets.add(id) }
     }
 
     /// HEIC (JPEG fallback) with orientation, EXIF and TIFF metadata.
@@ -61,5 +68,44 @@ enum PhotoLibrary {
         gen.maximumSize = CGSize(width: 512, height: 512)
         guard let cg = try? await gen.image(at: .zero).image else { return nil }
         return UIImage(cgImage: cg)
+    }
+}
+
+/// The library items Lumen created, newest first (the in-app gallery shows only these).
+enum LumenAssets {
+    private static let key = "lumenAssets"
+
+    static var ids: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+
+    static func add(_ id: String) {
+        var list = ids.filter { $0 != id }
+        list.insert(id, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(5000)), forKey: key)
+    }
+
+    static func remove(_ removed: Set<String>) {
+        UserDefaults.standard.set(ids.filter { !removed.contains($0) }, forKey: key)
+    }
+
+    /// Asks for read access (needed to show items again); Limited access still includes
+    /// everything Lumen saved.
+    static func authorize() async -> PHAuthorizationStatus {
+        let s = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if s == .notDetermined { return await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
+        return s
+    }
+
+    /// Lumen's assets that still exist, newest first; ids of deleted ones are dropped.
+    static func fetch() -> [PHAsset] {
+        let list = ids
+        guard !list.isEmpty else { return [] }
+        let r = PHAsset.fetchAssets(withLocalIdentifiers: list, options: nil)
+        var byID: [String: PHAsset] = [:]
+        r.enumerateObjects { a, _, _ in byID[a.localIdentifier] = a }
+        let alive = list.compactMap { byID[$0] }
+        if alive.count < list.count, PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized {
+            UserDefaults.standard.set(alive.map(\.localIdentifier), forKey: key)
+        }
+        return alive.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
     }
 }

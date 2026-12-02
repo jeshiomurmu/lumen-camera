@@ -37,9 +37,26 @@ targets:
         OTHER_CPLUSPLUSFLAGS: "-O3 -ffast-math -fno-finite-math-only"
         GCC_OPTIMIZATION_LEVEL: "3"
         INFOPLIST_FILE: LumenCamera/App/Info.plist
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-    scheme: {}
+    scheme:
+      testTargets:
+        - LumenCameraUITests
+  LumenCameraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: LumenCameraUITests
+    dependencies:
+      - target: LumenCamera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.lumen.camera.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LumenCamera
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic

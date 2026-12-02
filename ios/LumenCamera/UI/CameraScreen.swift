@@ -1,130 +1,438 @@
 import AVKit
 import SwiftUI
 
+private let apertures: [Float] = [1.4, 1.8, 2, 2.2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11, 16]
+
 struct CameraScreen: View {
     @ObservedObject var vm: CameraViewModel
     @ObservedObject var motion: DeviceMotion
 
+    // blurred still that bridges mode / lens / camera switches (and flips for the front camera)
+    @State private var freeze: UIImage?
+    @State private var freezeOpacity: Double = 0
+    @State private var flipAngle: Double = 0
+    @State private var freezeEpoch = -1
+    @State private var blink: Double = 0
+
+    /// Glyphs turn with the phone (the iPhone layout stays portrait); on iPad the whole
+    /// interface rotates instead, so glyphs stay upright.
+    private var rotation: Double { UIDevice.current.userInterfaceIdiom == .pad ? 0 : motion.iconRotation }
+
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 0) {
-                topBar
-                viewfinder
-                if vm.mode.isPro, let cfg = vm.config {
-                    ProPanel(vm: vm, config: cfg)
-                }
-                if vm.mode == .portrait {
-                    ApertureDial(value: vm.settings.portraitAperture) { vm.settings.portraitAperture = $0 }
-                }
-                ZoomBar(stops: vm.zoomStops, factor: vm.zoomFactor, rotation: motion.iconRotation) { vm.selectZoom($0) }
-                    .padding(.vertical, 6)
-                ModeCarousel(modes: CameraViewModel.modes, current: vm.mode, onSelect: { vm.setMode($0) },
-                             onMore: { vm.sheet = .more })
-                ShutterRow(mode: vm.mode, recording: vm.recording, busy: vm.busy, progress: vm.progress,
-                           countdown: vm.countdown, thumbnail: vm.thumbnail, rotation: motion.iconRotation,
-                           onShutter: { vm.shutter() },
-                           onGallery: { if vm.lastPreview != nil { vm.sheet = .viewer } },
-                           onFlip: { vm.flipCamera() })
+        GeometryReader { geo in
+            let wide = geo.size.width > geo.size.height && geo.size.width >= 560
+            ZStack {
+                Color.black
+                if wide { wideLayout(geo) } else { tallLayout(geo) }
+                if vm.permissionDenied { PermissionView() }
             }
-            if vm.permissionDenied {
-                PermissionView()
-            }
+            .onAppear { updateScreenRatio(geo.size) }
+            .onChange(of: geo.size) { _, s in updateScreenRatio(s) }
         }
-        .sheet(item: $vm.sheet) { s in
-            SheetContent(sheet: s, vm: vm)
-                .presentationDetents(s == .viewer ? [.large] : [.medium, .large])
-                .presentationBackground(LumenColors.surface)
+        .ignoresSafeArea()
+        .sheet(isPresented: sheetBinding([.settings, .hardware, .more])) {
+            SettingsView(vm: vm, start: vm.sheet == .hardware ? .hardware : (vm.sheet == .more ? .lenses : nil)) { vm.sheet = nil }
+                .presentationBackground(Color.black)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: sheetBinding([.presets])) {
+            PresetsView(vm: vm)
+                .presentationDetents([.medium, .large])
+                .presentationBackground(Color.black)
+                .preferredColorScheme(.dark)
+        }
+        .fullScreenCover(isPresented: sheetBinding([.gallery])) {
+            GalleryView(onClose: { vm.sheet = nil }, onChanged: { vm.refreshThumbnail() })
+                .presentationBackground(.clear)
                 .preferredColorScheme(.dark)
         }
         .modifier(HardwareShutter(enabled: vm.ready && vm.sheet == nil, action: { vm.shutter() }))
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .onChange(of: vm.sessionEpoch) { _, _ in endTransition(after: 0.14) }
+        .onChange(of: vm.shutterTick) { _, _ in
+            blink = 0.7
+            withAnimation(.easeOut(duration: 0.16)) { blink = 0 }
+        }
+        .onChange(of: vm.sheet) { old, new in if old == .gallery && new == nil { vm.refreshThumbnail() } }
+    }
+
+    private func sheetBinding(_ kinds: Set<Sheet>) -> Binding<Bool> {
+        Binding(get: { vm.sheet.map { kinds.contains($0) } ?? false },
+                set: { if !$0, let s = vm.sheet, kinds.contains(s) { vm.sheet = nil } })
+    }
+
+    private func updateScreenRatio(_ s: CGSize) {
+        guard s.width > 0, s.height > 0 else { return }
+        PhotoAspect.screenRatio = max(s.width, s.height) / min(s.width, s.height)
+    }
+
+    /// Long / short side of what the preview shows.
+    private var previewRatio: CGFloat {
+        if vm.mode.isVideo, let v = vm.selectedVideo { return CGFloat(max(v.width, v.height)) / CGFloat(max(1, min(v.width, v.height))) }
+        if vm.mode.isVideo { return 16.0 / 9.0 }
+        return vm.settings.aspect.sensorRatio
+    }
+
+    // MARK: - transitions
+
+    private func beginTransition(flip: Bool) {
+        guard let cg = vm.service.latestSnapshot else { return }
+        freeze = UIImage(cgImage: cg)
+        freezeEpoch = vm.sessionEpoch
+        freezeOpacity = 1
+        if flip {
+            flipAngle = 0
+            withAnimation(.easeIn(duration: 0.18)) { flipAngle = 90 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                flipAngle = -90
+                withAnimation(.easeOut(duration: 0.22)) { flipAngle = 0 }
+            }
+        }
+        // never leave a frozen frame up
+        let epoch = freezeEpoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if freeze != nil && freezeEpoch == epoch { endTransition(after: 0) }
+        }
+    }
+
+    private func endTransition(after delay: Double) {
+        guard freeze != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            withAnimation(.easeOut(duration: 0.26)) { freezeOpacity = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.27) { if freezeOpacity == 0 { freeze = nil } }
+        }
+    }
+
+    private func selectMode(_ m: CaptureMode) {
+        guard m != vm.mode, !vm.recording, !vm.busy else { return }
+        beginTransition(flip: false)
+        withAnimation(Motion.standard) { vm.setMode(m) }
+    }
+
+    private func selectZoom(_ s: ZoomStop) {
+        if let id = s.lensID, id != vm.currentLensID, !vm.front, !vm.mode.isVideo, vm.mode != .portrait {
+            beginTransition(flip: false)
+        }
+        vm.selectZoom(s)
+    }
+
+    private func flip() {
+        guard vm.canFlip, !vm.recording, !vm.busy else { return }
+        beginTransition(flip: true)
+        vm.flipCamera()
+    }
+
+    // MARK: - portrait phones (and iPads held upright)
+
+    @ViewBuilder
+    private func tallLayout(_ geo: GeometryProxy) -> some View {
+        let W = geo.size.width, H = geo.size.height
+        let top = geo.safeAreaInsets.top, bottom = geo.safeAreaInsets.bottom
+        let short = H < 700
+        let ratio = previewRatio
+        let pvW = min(W, H / ratio)
+        let pvH = pvW * ratio
+        let below: CGFloat = short ? 128 : 150      // modes + shutter, under the preview when there is room
+        let y: CGFloat = pvH >= H - 8 ? 0 : max(top, min(top + 52, H - bottom - below - pvH))
+        ZStack(alignment: .topLeading) {
+            previewStack
+                .frame(width: pvW, height: pvH)
+                .clipped()
+                .offset(x: (W - pvW) / 2, y: y)
+                .animation(Motion.standard, value: pvH)
+            VStack(spacing: 0) {
+                topBar.padding(.top, max(top, 6))
+                statusLine
+                Spacer(minLength: 0)
+                bottomControls(short: short, showModes: true, showShutter: true)
+                    .padding(.bottom, max(bottom, 8))
+            }
+            .frame(width: W, height: H)
+        }
+        .frame(width: W, height: H)
+    }
+
+    // MARK: - landscape (iPad)
+
+    @ViewBuilder
+    private func wideLayout(_ geo: GeometryProxy) -> some View {
+        let W = geo.size.width, H = geo.size.height
+        let inset = geo.safeAreaInsets
+        let railL: CGFloat = 72, railR: CGFloat = 210
+        let availW = W - railL - railR - inset.leading - inset.trailing
+        let ratio = previewRatio
+        let pvH = min(H, availW / ratio)
+        let pvW = pvH * ratio
+        HStack(spacing: 0) {
+            VStack {
+                GlyphButton(system: "gearshape", rotation: rotation, label: "Settings") { vm.sheet = .settings }
+                Spacer()
+                if flashAvailable {
+                    GlyphButton(system: flashSymbol(vm.flash), tint: vm.flash == .off ? .white : LumenColors.accent,
+                                rotation: rotation, label: "Flash \(vm.flash.rawValue)") { vm.cycleFlash() }
+                }
+                Spacer()
+                GlyphButton(system: "chevron.up", tint: vm.controlsOpen ? LumenColors.accent : .white, rotation: vm.controlsOpen ? 180 : 0,
+                            label: vm.controlsOpen ? "Hide controls" : "Show controls") { vm.toggleControls() }
+            }
+            .padding(.vertical, 24)
+            .frame(width: railL)
+            ZStack {
+                previewStack.frame(width: pvW, height: pvH).clipped()
+                    .animation(Motion.standard, value: pvW)
+                VStack(spacing: 0) {
+                    centreStatus.padding(.top, 12)
+                    statusLine
+                    Spacer()
+                    bottomControls(short: true, showModes: false, showShutter: false).padding(.bottom, 12)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 8) {
+                ModeColumn(modes: CameraViewModel.modes, current: vm.mode, enabled: !vm.recording && !vm.busy,
+                           onSelect: selectMode, onMore: { vm.sheet = .more })
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                shutterCluster(vertical: true, height: 108)
+            }
+            .frame(width: railR)
+        }
+        .padding(.leading, inset.leading)
+        .padding(.trailing, inset.trailing)
+        .frame(width: W, height: H)
+    }
+
+    // MARK: - pieces
+
+    private var flashAvailable: Bool {
+        guard let c = vm.config, !vm.recording else { return false }
+        return vm.mode.isVideo ? c.hasTorch : (!c.flashModes.isEmpty || c.hasTorch)
     }
 
     private var topBar: some View {
-        let st = vm.settings
-        let raw = vm.config?.bayerRaw == true || vm.config?.proRAW == true
-        return TopBar(
-            flash: vm.flash, timer: st.timerSeconds,
-            aspectLabel: vm.mode.isVideo ? (vm.previewAspect > 0.7 ? "3:4" : "9:16") : st.aspect.rawValue,
-            resolutionLabel: resolutionLabel,
-            rawOn: st.saveRaw || st.photoEngine == .proRAW, rawAvailable: raw,
-            aiOn: st.aiDenoise || st.aiZoom,
-            showNight: vm.mode == .photo, nightOn: vm.night, nightSuggested: vm.nightSuggested,
-            iconRotation: motion.iconRotation,
-            onSettings: { vm.sheet = .settings },
-            onFlash: { vm.cycleFlash() },
-            onTimer: { vm.cycleTimer() },
-            onAspect: { if !vm.mode.isVideo { vm.settings.aspect = st.aspect.next } },
-            onResolution: { if !vm.mode.isVideo { vm.settings.maxResolution.toggle() } },
-            onRaw: { if raw { vm.settings.saveRaw.toggle() } },
-            onAi: {
-                let on = !(st.aiDenoise || st.aiZoom)
-                vm.settings.aiDenoise = on
-                vm.settings.aiZoom = on
-            },
-            onNight: { vm.toggleNight() })
-    }
-
-    private var resolutionLabel: String {
-        if vm.mode.isVideo, let m = vm.selectedVideo {
-            return m.width >= 3840 ? "4K\(m.fps)" : "\(m.height)p\(m.fps)"
+        TopBar(flash: vm.flash, flashAvailable: flashAvailable, controlsOpen: vm.controlsOpen, rotation: rotation,
+               onFlash: { vm.cycleFlash() }, onChevron: { vm.toggleControls() }, onSettings: { Haptics.tap(); vm.sheet = .settings }) {
+            centreStatus
         }
-        let usesLumen = vm.settings.photoEngine == .lumen || vm.night || vm.mode == .pro || vm.mode == .astro
-        if usesLumen && vm.config?.bayerRaw == true { return "12M" }
-        return "\(vm.config?.maxPhotoMP ?? 12)M"
     }
 
-    private var viewfinder: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = min(geo.size.height, w / max(0.3, vm.previewAspect))
-            ZStack {
+    @ViewBuilder
+    private var centreStatus: some View {
+        Group {
+            if vm.recording {
+                StatusPill(text: Format.timecode(vm.recordSeconds), label: "Recording time", filled: LumenColors.record)
+            } else if vm.mode.isVideo, let v = vm.selectedVideo {
+                HStack(spacing: 6) {
+                    StatusPill(text: Format.videoResolution(v.width, v.height), label: "Video resolution") { vm.cycleVideoResolution() }
+                    StatusPill(text: "\(v.fps)", label: "Video frame rate") { vm.cycleVideoFps() }
+                }
+            } else if vm.mode == .portrait {
+                StatusPill(text: String(format: "ƒ %.1f", vm.settings.portraitAperture), active: vm.quick == .aperture,
+                           label: "Portrait aperture") {
+                    if !vm.controlsOpen { vm.toggleControls() }
+                    if vm.quick != .aperture { vm.selectQuick(.aperture) }
+                }
+            } else if vm.mode == .astro {
+                StatusPill(text: "Tripod · \(vm.settings.astroFrames) frames", label: "Night sky frames") { vm.sheet = .settings }
+            } else if vm.mode == .photo && (vm.night || vm.nightSuggested) {
+                StatusPill(text: "Night", active: vm.night, label: "Night mode") { vm.toggleNight() }
+            } else if vm.mode == .pro, vm.config?.bayerRaw == true || vm.config?.proRAW == true {
+                StatusPill(text: "RAW", active: vm.settings.saveRaw, label: "RAW") { vm.settings.saveRaw.toggle() }
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .transition(.opacity)
+        .animation(Motion.fade, value: vm.recording)
+        .animation(Motion.fade, value: vm.mode)
+    }
+
+    @ViewBuilder
+    private var statusLine: some View {
+        VStack(spacing: 2) {
+            if vm.mode.isPro || vm.mode == .astro {
+                InfoText(text: "ISO \(Int(vm.live.iso))  ·  \(Format.shutter(vm.live.shutter))  ·  ƒ" +
+                         String(format: "%.1f", vm.live.aperture) + "  ·  \(Int(vm.live.kelvin))K")
+            }
+            if vm.thermalWarning { InfoText(text: "iPhone is warm — performance may be limited", color: LumenColors.accent) }
+        }
+    }
+
+    private var previewStack: some View {
+        ZStack {
+            if vm.cameraAvailable {
                 CameraPreview(service: vm.service,
                               onTap: { vm.tapFocus(at: $0) },
+                              onLongPress: { vm.lockFocus(at: $0) },
                               onPinch: { vm.pinch($0) },
-                              onSwipe: { vm.swipeMode($0) })
-                ViewfinderOverlays(grid: vm.settings.grid, level: vm.settings.level, roll: motion.roll,
-                                   histogram: vm.settings.histogram, waveform: vm.settings.waveform,
-                                   analysis: vm.analysis, focusPoint: vm.focusPoint)
-                if let a = vm.astroPreview {
-                    Image(uiImage: a).resizable().scaledToFill().allowsHitTesting(false)
-                }
-                VStack(spacing: 6) {
-                    if vm.mode.isPro || vm.mode == .astro {
-                        InfoText(text: "ISO \(Int(vm.live.iso)) · \(Format.shutter(vm.live.shutter)) · ƒ" +
-                                 String(format: "%.1f", vm.live.aperture) + " · \(Int(vm.live.kelvin))K")
-                    }
-                    if vm.recording {
-                        InfoText(text: String(format: "● REC  %02ld:%02ld", vm.recordSeconds / 60, vm.recordSeconds % 60),
-                                 color: LumenColors.record)
-                    }
-                    if vm.night { InfoText(text: "Night · hold steady") }
-                    if vm.mode == .astro && !vm.busy { InfoText(text: "Tripod · \(vm.settings.astroFrames) × \(Format.shutter(vm.settings.astroExposure))") }
-                    if vm.thermalWarning { InfoText(text: "iPhone is warm — performance may be limited") }
-                    Spacer()
-                    if vm.busy || vm.message != nil {
-                        VStack(spacing: 6) {
-                            Text(vm.busy ? vm.busyText : (vm.message ?? ""))
-                                .font(.system(size: 13)).foregroundStyle(.white).multilineTextAlignment(.center)
-                            if vm.busy && vm.progress > 0 {
-                                ProgressView(value: Double(min(max(vm.progress, 0), 1)))
-                                    .tint(LumenColors.accent).frame(width: 160)
-                            }
+                              onSwipe: { dir in
+                                  let ms = CameraViewModel.modes
+                                  if let i = ms.firstIndex(of: vm.mode), ms.indices.contains(i + dir) {
+                                      Haptics.tick()
+                                      selectMode(ms[i + dir])
+                                  }
+                              },
+                              onExposureDrag: { vm.dragExposure(by: $0) },
+                              focusActive: { vm.focus != nil })
+            } else {
+                NoCameraPlaceholder()
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                        let ms = CameraViewModel.modes
+                        let dir = v.translation.width < 0 ? 1 : -1
+                        if abs(v.translation.width) > 50, let i = ms.firstIndex(of: vm.mode), ms.indices.contains(i + dir) {
+                            Haptics.tick()
+                            selectMode(ms[i + dir])
                         }
-                        .padding(10)
-                        .background(Color.black.opacity(0.67), in: RoundedRectangle(cornerRadius: 10))
-                        .padding(12)
+                    })
+            }
+            ViewfinderOverlays(grid: vm.settings.grid, level: vm.settings.level, roll: motion.roll,
+                               histogram: vm.settings.histogram, waveform: vm.settings.waveform, analysis: vm.analysis)
+            FocusIndicator(focus: vm.focus, evFraction: evFraction)
+            if let a = vm.astroPreview {
+                Image(uiImage: a).resizable().scaledToFill().allowsHitTesting(false)
+            }
+            if let f = freeze {
+                Image(uiImage: f).resizable().scaledToFill()
+                    .blur(radius: 16, opaque: true)
+                    .opacity(freezeOpacity)
+                    .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+                    .allowsHitTesting(false)
+            }
+            Color.black.opacity(blink).allowsHitTesting(false)
+        }
+    }
+
+    private var evFraction: CGFloat {
+        guard let r = vm.config?.evRange else { return 0 }
+        let hi = max(abs(r.lowerBound), abs(r.upperBound), 0.1)
+        return CGFloat(vm.controls.ev / min(hi, 4))
+    }
+
+    @ViewBuilder
+    private func bottomControls(short: Bool, showModes: Bool, showShutter: Bool) -> some View {
+        VStack(spacing: 0) {
+            Hint(text: vm.busy ? (vm.busyText.isEmpty ? nil : vm.busyText) : vm.message)
+                .padding(.bottom, 4)
+            if vm.mode.isPro, let cfg = vm.config, !vm.controlsOpen {
+                ProPanel(vm: vm, config: cfg).transition(.opacity)
+            }
+            if vm.controlsOpen, let q = vm.quick {
+                quickOptions(q)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                ZoomControl(stops: vm.zoomStops, factor: vm.zoomFactor, range: vm.zoomRange, rotation: rotation,
+                            onStop: selectZoom, onFactor: { vm.setZoomFactor($0) })
+                    .transition(.opacity)
+            }
+            if showModes {
+                ZStack {
+                    if vm.controlsOpen {
+                        ControlStrip(items: quickItems, selected: vm.quick, rotation: rotation) { vm.selectQuick($0) }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    } else {
+                        ModeCarousel(modes: CameraViewModel.modes, current: vm.mode, enabled: !vm.recording && !vm.busy,
+                                     onSelect: selectMode, onMore: { vm.sheet = .more })
+                            .opacity(vm.recording ? 0 : 1)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
-                .padding(.top, 8)
-                .allowsHitTesting(false)
+                .frame(height: 64)
+            } else if vm.controlsOpen {
+                ControlStrip(items: quickItems, selected: vm.quick, rotation: rotation) { vm.selectQuick($0) }
             }
-            .frame(width: w, height: h)
-            .clipped()
-            .frame(width: geo.size.width, height: geo.size.height)
+            if showShutter { shutterCluster(vertical: false, height: short ? 92 : 108) }
         }
+        .animation(Motion.standard, value: vm.controlsOpen)
+        .animation(Motion.standard, value: vm.quick)
+    }
+
+    private func shutterCluster(vertical: Bool, height: CGFloat) -> some View {
+        ShutterCluster(vertical: vertical, mode: vm.mode, recording: vm.recording, busy: vm.busy, progress: vm.progress,
+                       countdown: vm.countdown, thumbnail: vm.thumbnail, rotation: rotation, flipEnabled: vm.canFlip,
+                       height: height,
+                       onShutter: { vm.shutter() },
+                       onGallery: { vm.sheet = .gallery },
+                       onFlip: flip)
+    }
+
+    // MARK: - quick controls
+
+    private var quickItems: [QuickItem] {
+        var items: [QuickItem] = []
+        let m = vm.mode
+        if flashAvailable {
+            items.append(QuickItem(control: .flash, symbol: flashSymbol(vm.flash), label: "Flash", active: vm.flash != .off))
+        }
+        if m == .photo { items.append(QuickItem(control: .night, symbol: "moon.stars.fill", label: "Night", active: vm.night)) }
+        if m == .portrait {
+            items.append(QuickItem(control: .aperture, symbol: "camera.aperture",
+                                   label: String(format: "ƒ%.1f", vm.settings.portraitAperture), active: true))
+        }
+        if !m.isVideo {
+            items.append(QuickItem(control: .aspect, symbol: "aspectratio", label: vm.settings.aspect.rawValue,
+                                   active: vm.settings.aspect != .r4x3))
+        } else {
+            items.append(QuickItem(control: .format, symbol: "film", label: "Format", active: false))
+        }
+        items.append(QuickItem(control: .exposure, symbol: "plusminus.circle", label: "Exposure", active: abs(vm.controls.ev) > 0.01))
+        if !m.isVideo {
+            items.append(QuickItem(control: .timer, symbol: "timer", label: vm.settings.timerSeconds == 0 ? "Timer" : "\(vm.settings.timerSeconds) s",
+                                   active: vm.settings.timerSeconds != 0))
+        }
+        return items
+    }
+
+    @ViewBuilder
+    private func quickOptions(_ q: QuickControl) -> some View {
+        VStack(spacing: 2) {
+            switch q {
+            case .flash:
+                let photoModes: [(String, FlashMode)] = [("Off", .off), ("Auto", .auto), ("On", .on), ("Torch", .torch)]
+                let opts = vm.mode.isVideo ? [("Off", FlashMode.off), ("Torch", .torch)]
+                    : photoModes.filter { $0.1 == .off || $0.1 == .torch ? true : !(vm.config?.flashModes.isEmpty ?? true) }
+                ChoiceRow(options: opts, selected: vm.flash, labelPrefix: "Flash") { vm.setFlash($0) }
+            case .night:
+                ChoiceRow(options: [("Off", false), ("On", true)], selected: vm.night, labelPrefix: "Night") { on in
+                    if on != vm.night { vm.toggleNight() }
+                }
+            case .aperture:
+                let idx = apertures.firstIndex { $0 >= vm.settings.portraitAperture - 0.01 } ?? 4
+                RulerDial(labels: apertures.map { String(format: "ƒ %.1f", $0) }, index: idx, label: "Aperture dial") {
+                    vm.setAperture(apertures[$0])
+                }
+            case .aspect:
+                ChoiceRow(options: PhotoAspect.allCases.map { ($0.rawValue, $0) }, selected: vm.settings.aspect, labelPrefix: "Aspect") {
+                    vm.setAspect($0)
+                }
+            case .format:
+                if let sel = vm.selectedVideo {
+                    let sizes = Dictionary(grouping: vm.videoModes) { "\($0.width)x\($0.height)" }
+                        .values.compactMap { $0.first }
+                        .sorted { Int($0.width) * Int($0.height) > Int($1.width) * Int($1.height) }
+                        .prefix(4)
+                    ChoiceRow(options: sizes.map { (Format.videoResolution($0.width, $0.height), "\($0.width)x\($0.height)") },
+                              selected: "\(sel.width)x\(sel.height)", labelPrefix: "Resolution") { key in
+                        let same = vm.videoModes.filter { "\($0.width)x\($0.height)" == key }
+                        if let m = same.min(by: { abs($0.fps - sel.fps) < abs($1.fps - sel.fps) }) { vm.settings.videoModeKey = m.id }
+                    }
+                    let rates = vm.videoModes.filter { $0.width == sel.width && $0.height == sel.height }.sorted { $0.fps < $1.fps }
+                    ChoiceRow(options: rates.map { ("\($0.fps) fps", $0.id) }, selected: sel.id, labelPrefix: "Frame rate") {
+                        vm.settings.videoModeKey = $0
+                    }
+                }
+            case .exposure:
+                let r = vm.config?.evRange ?? -2...2
+                let list = stride(from: max(-4, r.lowerBound), through: min(4, r.upperBound) + 0.001, by: 1.0 / 3.0).map { Float($0) }
+                let idx = list.firstIndex { abs($0 - vm.controls.ev) < 0.17 } ?? list.count / 2
+                RulerDial(labels: list.map { Format.ev($0) }, index: idx, label: "Exposure dial") { vm.setExposure(list[$0]) }
+            case .timer:
+                ChoiceRow(options: [("Off", 0), ("3 s", 3), ("10 s", 10)], selected: vm.settings.timerSeconds, labelPrefix: "Timer") {
+                    vm.setTimer($0)
+                }
+            }
+        }
+        .padding(.bottom, 4)
     }
 }
 
@@ -142,20 +450,78 @@ struct ProPanel: View {
     var body: some View {
         let c = vm.controls
         let isoList = isoStops.filter { config.isoRange.contains($0) }
-        let shList = shutterStops.filter { config.shutterRange.contains($0) }
+        // video: shutter angle (cinema convention), 180° = 1/(2·fps)
+        let angleFps = vm.mode == .proVideo ? vm.selectedVideo?.fps : nil
+        let angles: [Double] = [11.25, 22.5, 45, 90, 144, 172.8, 180, 216, 270, 360]
+        let shList: [Double] = angleFps.map { fps in angles.map { $0 / 360 / Double(fps) }.filter { config.shutterRange.contains($0) } }
+            ?? shutterStops.filter { config.shutterRange.contains($0) }
+        let shLabel: (Double) -> String = { t in
+            guard let fps = angleFps else { return Format.shutter(t) }
+            let a = t * Double(fps) * 360
+            return abs(a - a.rounded()) < 0.05 ? "\(Int(a.rounded()))°" : String(format: "%.1f°", a)
+        }
         let evList = stride(from: max(-4, config.evRange.lowerBound), through: min(4, config.evRange.upperBound) + 0.001,
                             by: 1.0 / 3.0).map { Float($0) }
         let kList = Array(stride(from: Float(2000), through: 10000, by: 100))
         let focusSteps = 48
+        let manual = config.customExposure
         VStack(spacing: 2) {
+            switch vm.proParam {
+            case .iso:
+                if manual && !isoList.isEmpty {
+                    let idx = c.iso.map { v in 1 + (isoList.firstIndex { $0 >= v } ?? isoList.count - 1) } ?? 0
+                    RulerDial(labels: ["A"] + isoList.map { "\(Int($0))" }, index: idx, label: "ISO dial") { i in
+                        var n = c; n.iso = i == 0 ? nil : isoList[i - 1]; vm.setControls(n)
+                    }
+                } else { note("This camera does not let apps set ISO. Use EV to brighten or darken.") }
+            case .shutter:
+                if manual && !shList.isEmpty {
+                    let idx = c.shutter.map { v in 1 + (shList.firstIndex { $0 >= v * 0.999 } ?? shList.count - 1) } ?? 0
+                    RulerDial(labels: ["A"] + shList.map(shLabel), index: idx, label: "Shutter dial") { i in
+                        var n = c; n.shutter = i == 0 ? nil : shList[i - 1]; vm.setControls(n)
+                    }
+                } else { note("This camera does not let apps set the shutter speed. Use EV instead.") }
+            case .ev:
+                let idx = evList.firstIndex { abs($0 - c.ev) < 0.17 } ?? (evList.count / 2)
+                RulerDial(labels: evList.map { Format.ev($0) }, index: idx, label: "EV dial") { i in
+                    var n = c; n.ev = evList[i]; vm.setControls(n)
+                }
+            case .focus:
+                if config.manualFocus {
+                    let idx = c.lens.map { 1 + Int(($0 * Float(focusSteps)).rounded()) } ?? 0
+                    RulerDial(labels: ["AF"] + (0...focusSteps).map { focusLabel(Float($0) / Float(focusSteps)) }, index: idx,
+                              label: "Focus dial") { i in
+                        var n = c; n.lens = i == 0 ? nil : Float(i - 1) / Float(focusSteps); vm.setControls(n)
+                    }
+                } else { note("Fixed-focus lens") }
+            case .wb:
+                if config.manualWB {
+                    let idx = c.kelvin.map { v in 1 + (kList.firstIndex { $0 >= v } ?? kList.count - 1) } ?? 0
+                    RulerDial(labels: ["AWB"] + kList.map { "\(Int($0))K" }, index: idx, label: "White balance dial") { i in
+                        var n = c; n.kelvin = i == 0 ? nil : kList[i - 1]; vm.setControls(n)
+                    }
+                    if c.kelvin != nil {
+                        let tints = Array(stride(from: Float(-50), through: 50, by: 5))
+                        RulerDial(labels: tints.map { String(format: "Tint %+d", Int($0)) },
+                                  index: tints.firstIndex { $0 >= c.tint } ?? 10, label: "Tint dial") { i in
+                            var n = c; n.tint = tints[i]; vm.setControls(n)
+                        }
+                    }
+                } else { note("Manual white balance is not supported on this camera") }
+            case nil:
+                EmptyView()
+            }
             ProChips(values: [
-                ProValue(param: .iso, value: c.iso.map { "\(Int($0))" } ?? "A", auto: c.iso == nil),
-                ProValue(param: .shutter, value: c.shutter.map { Format.shutter($0) } ?? "A", auto: c.shutter == nil),
+                ProValue(param: .iso, value: !manual ? "—" : (c.iso.map { "\(Int($0))" } ?? "A"), auto: c.iso == nil,
+                         available: manual && !isoList.isEmpty),
+                ProValue(param: .shutter, value: !manual ? "—" : (c.shutter.map(shLabel) ?? "A"), auto: c.shutter == nil,
+                         available: manual && !shList.isEmpty),
                 ProValue(param: .ev, value: Format.ev(c.ev), auto: abs(c.ev) < 0.01),
-                ProValue(param: .focus, value: c.lens.map { focusLabel($0) } ?? "AF", auto: c.lens == nil),
-                ProValue(param: .wb, value: c.kelvin.map { "\(Int($0))K" } ?? "AWB", auto: c.kelvin == nil),
+                ProValue(param: .focus, value: !config.manualFocus ? "—" : (c.lens.map { focusLabel($0) } ?? "AF"),
+                         auto: c.lens == nil, available: config.manualFocus),
+                ProValue(param: .wb, value: c.kelvin.map { "\(Int($0))K" } ?? "AWB", auto: c.kelvin == nil, available: config.manualWB),
             ], selected: vm.proParam,
-               onSelect: { vm.selectProParam($0) },
+               onSelect: { p in withAnimation(Motion.standard) { vm.selectProParam(p) } },
                onReset: { p in
                    var n = c
                    switch p {
@@ -168,55 +534,8 @@ struct ProPanel: View {
                    vm.setControls(n)
                },
                onPresets: { vm.sheet = .presets })
-            switch vm.proParam {
-            case .iso:
-                if config.customExposure && !isoList.isEmpty {
-                    let idx = c.iso.map { v in 1 + (isoList.firstIndex { $0 >= v } ?? isoList.count - 1) } ?? 0
-                    RulerDial(labels: ["A"] + isoList.map { "\(Int($0))" }, index: idx) { i in
-                        var n = c; n.iso = i == 0 ? nil : isoList[i - 1]; vm.setControls(n)
-                    }
-                } else { unsupported("Manual ISO is not supported on this camera") }
-            case .shutter:
-                if config.customExposure && !shList.isEmpty {
-                    let idx = c.shutter.map { v in 1 + (shList.firstIndex { $0 >= v * 0.999 } ?? shList.count - 1) } ?? 0
-                    RulerDial(labels: ["A"] + shList.map { Format.shutter($0) }, index: idx) { i in
-                        var n = c; n.shutter = i == 0 ? nil : shList[i - 1]; vm.setControls(n)
-                    }
-                } else { unsupported("Manual shutter is not supported on this camera") }
-            case .ev:
-                let idx = evList.firstIndex { abs($0 - c.ev) < 0.17 } ?? (evList.count / 2)
-                RulerDial(labels: evList.map { Format.ev($0) }, index: idx) { i in
-                    var n = c; n.ev = evList[i]; vm.setControls(n)
-                }
-            case .focus:
-                if config.manualFocus {
-                    let idx = c.lens.map { 1 + Int(($0 * Float(focusSteps)).rounded()) } ?? 0
-                    RulerDial(labels: ["AF"] + (0...focusSteps).map { focusLabel(Float($0) / Float(focusSteps)) }, index: idx) { i in
-                        var n = c; n.lens = i == 0 ? nil : Float(i - 1) / Float(focusSteps); vm.setControls(n)
-                    }
-                } else { unsupported("Fixed-focus lens") }
-            case .wb:
-                if config.manualWB {
-                    let idx = c.kelvin.map { v in 1 + (kList.firstIndex { $0 >= v } ?? kList.count - 1) } ?? 0
-                    RulerDial(labels: ["AWB"] + kList.map { "\(Int($0))K" }, index: idx) { i in
-                        var n = c; n.kelvin = i == 0 ? nil : kList[i - 1]; vm.setControls(n)
-                    }
-                    if c.kelvin != nil {
-                        let tints = Array(stride(from: Float(-50), through: 50, by: 5))
-                        RulerDial(labels: tints.map { String(format: "Tint %+d", Int($0)) },
-                                  index: tints.firstIndex { $0 >= c.tint } ?? 10) { i in
-                            var n = c; n.tint = tints[i]; vm.setControls(n)
-                        }
-                    } else if vm.live.kelvin > 0 {
-                        Text("Auto ≈ \(Int(vm.live.kelvin))K").font(.system(size: 11)).foregroundStyle(LumenColors.textDim)
-                    }
-                } else { unsupported("Manual white balance is not supported on this camera") }
-            case nil:
-                EmptyView()
-            }
         }
-        .padding(.vertical, 4)
-        .background(Color.black.opacity(0.6))
+        .padding(.vertical, 2)
     }
 
     private func focusLabel(_ v: Float) -> String {
@@ -225,21 +544,9 @@ struct ProPanel: View {
         return String(format: "%.2f", v)
     }
 
-    private func unsupported(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(LumenColors.textDim).padding(8)
-    }
-}
-
-/// Portrait blur strength as an f-number (Core Image depth blur).
-struct ApertureDial: View {
-    let value: Float
-    let onChange: (Float) -> Void
-    private let stops: [Float] = [1.4, 1.8, 2, 2.2, 2.8, 3.2, 4, 4.5, 5.6, 6.3, 8, 11, 16]
-
-    var body: some View {
-        let idx = stops.firstIndex { $0 >= value - 0.01 } ?? 4
-        RulerDial(labels: stops.map { String(format: "ƒ%.1f", $0) }, index: idx) { onChange(stops[$0]) }
-            .background(Color.black.opacity(0.6))
+    private func note(_ text: String) -> some View {
+        Text(text).font(LumenType.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9)).overlayShadow()
+            .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.vertical, 8)
     }
 }
 
@@ -261,17 +568,22 @@ struct HardwareShutter: ViewModifier {
 
 struct PermissionView: View {
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "camera.fill").font(.system(size: 40)).foregroundStyle(LumenColors.accent)
-            Text("Camera access is off").font(.title3.bold()).foregroundStyle(.white)
-            Text("Allow camera access for Lumen in Settings to take photos and videos.")
-                .font(.subheadline).foregroundStyle(LumenColors.textDim).multilineTextAlignment(.center)
-            Button("Open Settings") {
+        VStack(spacing: 16) {
+            Image(systemName: "camera.aperture").font(.system(size: 54, weight: .light)).foregroundStyle(LumenColors.accent)
+            Text("Lumen").font(LumenType.largeTitle).foregroundStyle(.white)
+            Text("Camera access is off. Allow it in Settings to take photos and videos — everything is processed on this device.")
+                .font(LumenType.subhead).foregroundStyle(LumenColors.textDim).multilineTextAlignment(.center)
+            Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                Text("Open Settings").font(LumenType.headline).foregroundStyle(.black)
+                    .padding(.horizontal, 26).padding(.vertical, 12)
+                    .background(LumenColors.accent, in: Capsule())
             }
-            .buttonStyle(.borderedProminent).tint(LumenColors.accent).foregroundStyle(.black)
+            .buttonStyle(PressableStyle())
+            .padding(.top, 6)
         }
-        .padding(32)
+        .padding(36)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
     }

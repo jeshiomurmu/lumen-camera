@@ -1,5 +1,7 @@
 import AVFoundation
 import Combine
+import ImageIO
+import Photos
 import SwiftUI
 import UIKit
 
@@ -9,8 +11,22 @@ enum ProParam: String, CaseIterable, Identifiable {
 }
 
 enum Sheet: String, Identifiable {
-    case settings, hardware, more, presets, viewer
+    case settings, hardware, more, presets, gallery
     var id: String { rawValue }
+}
+
+/// The quick controls behind the chevron (shown in a strip in place of the modes).
+enum QuickControl: String, CaseIterable, Identifiable {
+    case flash, night, aperture, aspect, format, exposure, timer
+    var id: String { rawValue }
+}
+
+/// Tap-to-focus state: where (in preview points), whether AE/AF is locked, and an epoch so a
+/// new tap restarts the indicator's animation.
+struct FocusState: Equatable {
+    let point: CGPoint
+    let locked: Bool
+    let epoch: Int
 }
 
 /// Thread-safe flag (read from capture code, set from the UI).
@@ -60,11 +76,17 @@ final class CameraViewModel: ObservableObject {
     @Published var analysis: FrameAnalysis?
     @Published var config: CameraService.ConfigResult?
     @Published var hardwareRows: [(String, String)] = []
-    @Published var focusPoint: CGPoint?
+    @Published var focus: FocusState?
+    @Published var controlsOpen = false
+    @Published var quick: QuickControl?
+    @Published var sessionEpoch = 0
+    @Published var shutterTick = 0
+    @Published var cameraAvailable = true
     @Published var thermalWarning = false
     @Published var settings = AppSettings.load() {
         didSet {
             settings.save()
+            Haptics.enabled = settings.haptics
             settingsChanged(from: oldValue)
         }
     }
@@ -81,6 +103,7 @@ final class CameraViewModel: ObservableObject {
     private var bag = Set<AnyCancellable>()
     private var messageTask: Task<Void, Never>?
     private var focusTask: Task<Void, Never>?
+    private var focusEpoch = 0
 
     private var usesPhysicalLens: Bool { !front && !mode.isVideo && mode != .portrait }
     private var currentLens: Lens? { lenses.first { $0.id == currentLensID } ?? lenses.first }
@@ -93,8 +116,10 @@ final class CameraViewModel: ObservableObject {
             return
         }
         _ = await AVCaptureDevice.requestAccess(for: .audio)
+        Haptics.enabled = settings.haptics
         lenses = CameraService.physicalLenses()
         currentLensID = lenses.first { $0.device.deviceType == .builtInWideAngleCamera }?.id ?? lenses.first?.id
+        cameraAvailable = !lenses.isEmpty || CameraService.front() != nil
 
         let svc = service
         svc.onLive = { @Sendable [weak self] li in
@@ -122,6 +147,7 @@ final class CameraViewModel: ObservableObject {
             .store(in: &bag)
         thermal.$state.receive(on: RunLoop.main).sink { [weak self] _ in self?.onThermal() }.store(in: &bag)
 
+        if ProcessInfo.processInfo.arguments.contains("-uitest-seed-gallery") { await seedGalleryForUITest() }
         ready = true
         motion.start()
         thermal.start()
@@ -129,6 +155,7 @@ final class CameraViewModel: ObservableObject {
         reconfigure(resetZoom: true)
         service.start()
         UIApplication.shared.isIdleTimerDisabled = true
+        refreshThumbnail()
     }
 
     func onActive() {
@@ -190,7 +217,11 @@ final class CameraViewModel: ObservableObject {
     }
 
     func reconfigure(resetZoom: Bool = false) {
-        guard ready, let device = targetDevice() else { return }
+        guard ready else { return }
+        guard let device = targetDevice() else {
+            if !cameraAvailable { configureWithoutCamera(resetZoom: resetZoom) }
+            return
+        }
         configToken += 1
         let token = configToken
         let mode = self.mode, st = settings
@@ -218,6 +249,7 @@ final class CameraViewModel: ObservableObject {
                 svc.apply(c)
                 Task { @MainActor in
                     guard let self, token == self.configToken else { return }
+                    self.sessionEpoch += 1
                     self.config = result
                     if !mode.isVideo { self.videoModes = result.videoModes }
                     self.previewAspect = mode.isVideo ? result.previewAspect : st.aspect.viewfinder
@@ -225,14 +257,34 @@ final class CameraViewModel: ObservableObject {
                         self.toast("Apple ProRAW is not offered by this camera")
                     } else if mode == .astro && !result.bayerRaw {
                         self.toast("Astro stacking needs a camera with Bayer RAW")
-                    } else if mode == .portrait && !result.depth {
-                        self.toast("Depth is not available on this camera")
+                    } else if mode == .portrait && !result.depth && !self.ai.hasSegmenter {
+                        self.toast("Portrait needs a depth camera or the portrait model")
                     }
                 }
             } catch {
                 Task { @MainActor in self?.toast("Camera error: \(error.localizedDescription)") }
             }
         }
+    }
+
+    /// No camera (the iOS Simulator): the interface still works end to end with a stand-in
+    /// capability set, clearly labelled, so layouts and controls can be tested. Nothing is
+    /// captured; the shutter explains that there is no camera.
+    private func configureWithoutCamera(resetZoom: Bool) {
+        let demoModes = [VideoModeOption(width: 3840, height: 2160, fps: 30), VideoModeOption(width: 3840, height: 2160, fps: 60),
+                         VideoModeOption(width: 1920, height: 1080, fps: 30), VideoModeOption(width: 1920, height: 1080, fps: 60),
+                         VideoModeOption(width: 1920, height: 1080, fps: 120), VideoModeOption(width: 1920, height: 1080, fps: 240)]
+        zoomStops = ([0.5, 1, 2, 5] as [CGFloat]).map { ZoomStop(label: ZoomStop.label($0), lensID: nil, deviceZoom: $0 * 2, factor: $0) }
+        if resetZoom { zoomFactor = 1; controls.zoom = 2 }
+        videoModes = demoModes
+        if mode.isVideo { selectedVideo = pickVideoMode(demoModes) }
+        previewAspect = mode.isVideo ? 9.0 / 16.0 : settings.aspect.viewfinder
+        config = CameraService.ConfigResult(
+            previewAspect: previewAspect, videoModes: demoModes, bayerRaw: false, proRAW: false, depth: false,
+            codecs: [], bitrateControl: true, maxPhotoMP: 12, minZoom: 1, maxZoom: 30,
+            isoRange: 32...3200, shutterRange: (1.0 / 8000)...1, evRange: -2...2,
+            manualFocus: true, manualWB: true, customExposure: true, flashModes: [], hasTorch: false)
+        sessionEpoch += 1
     }
 
     private func applyTorch(_ c: ManualControls) -> ManualControls {
@@ -296,8 +348,11 @@ final class CameraViewModel: ObservableObject {
         }
     }
 
+    var canFlip: Bool { CameraService.front() != nil && !lenses.isEmpty }
+
     func flipCamera() {
-        guard !recording, !busy else { return }
+        guard !recording, !busy, canFlip else { return }
+        focus = nil
         front.toggle()
         if front && mode == .astro { mode = .photo }
         reconfigure(resetZoom: true)
@@ -317,6 +372,8 @@ final class CameraViewModel: ObservableObject {
         let wasPhysical = usesPhysicalLens
         mode = m
         proParam = nil
+        quick = nil
+        focus = nil
         if m != .photo { night = false }
         if !m.isPro {
             controls.iso = nil
@@ -338,6 +395,7 @@ final class CameraViewModel: ObservableObject {
     }
 
     func toggleNight() {
+        Haptics.tap()
         night.toggle()
         nightSuggested = false
     }
@@ -351,16 +409,144 @@ final class CameraViewModel: ObservableObject {
     func selectProParam(_ p: ProParam) { proParam = proParam == p ? nil : p }
 
     func tapFocus(at layerPoint: CGPoint) {
-        service.focus(atLayerPoint: layerPoint, keepManualExposure: mode.isPro && controls.manualExposure)
-        focusPoint = layerPoint
+        if controlsOpen { toggleControls(); return }
+        if focus?.locked == true {   // a tap releases the lock
+            clearFocus()
+            return
+        }
+        placeFocus(layerPoint, lock: false)
+    }
+
+    func lockFocus(at layerPoint: CGPoint) {
+        Haptics.confirm()
+        placeFocus(layerPoint, lock: true)
+    }
+
+    private func placeFocus(_ p: CGPoint, lock: Bool) {
+        let keep = mode.isPro && controls.manualExposure
+        service.focus(atLayerPoint: p, keepManualExposure: keep, lock: lock)
+        focusEpoch += 1
+        focus = FocusState(point: p, locked: lock, epoch: focusEpoch)
         focusTask?.cancel()
+        guard !lock else { return }
+        let epoch = focusEpoch
         focusTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            if !Task.isCancelled { self?.focusPoint = nil }
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled, let self, self.focus?.epoch == epoch else { return }
+            self.clearFocus()
         }
     }
 
+    func clearFocus() {
+        focusTask?.cancel()
+        focus = nil
+        service.resetFocus(keepManualExposure: mode.isPro && controls.manualExposure)
+    }
+
+    /// Sun slider: drag distance (fraction of the preview height, up = brighter) to EV.
+    func dragExposure(by fraction: CGFloat) {
+        guard let cfg = config else { return }
+        let range = cfg.evRange
+        let step = Float(1.0 / 3.0)
+        let raw = controls.ev + Float(-fraction) * (range.upperBound - range.lowerBound) * 0.8
+        let snapped = (raw / step).rounded() * step
+        let v = min(max(snapped, max(range.lowerBound, -4)), min(range.upperBound, 4))
+        if abs(v - controls.ev) > 0.01 {
+            Haptics.tick()
+            controls.ev = v
+            service.setExposureBias(v)
+        }
+        if let f = focus, !f.locked { placeFocusKeepAlive(f) }
+    }
+
+    func setExposure(_ ev: Float) {
+        controls.ev = ev
+        service.setExposureBias(ev)
+    }
+
+    /// Keeps the indicator up while the user is still adjusting it.
+    private func placeFocusKeepAlive(_ f: FocusState) {
+        focusTask?.cancel()
+        let epoch = f.epoch
+        focusTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled, let self, self.focus?.epoch == epoch else { return }
+            self.clearFocus()
+        }
+    }
+
+    // ---- quick controls -----------------------------------------------------------------------
+    func toggleControls() {
+        Haptics.tap()
+        withAnimation(Motion.standard) {
+            controlsOpen.toggle()
+            if !controlsOpen { quick = nil }
+        }
+    }
+
+    func selectQuick(_ q: QuickControl) {
+        Haptics.tick()
+        withAnimation(Motion.standard) { quick = quick == q ? nil : q }
+    }
+
+    func setFlash(_ f: FlashMode) {
+        flash = f
+        service.apply(applyTorch(controls))
+    }
+
+    func setAspect(_ a: PhotoAspect) {
+        guard a != settings.aspect else { return }
+        settings.aspect = a
+    }
+
+    func setAperture(_ f: Float) { settings.portraitAperture = min(max(f, 1.4), 16) }
+
+    func setTimer(_ t: Int) { settings.timerSeconds = t }
+
+    /// Video resolution / frame-rate pills.
+    func cycleVideoResolution() {
+        guard let sel = selectedVideo else { return }
+        let sizes = Array(Set(videoModes.map { "\($0.width)x\($0.height)" }))
+            .compactMap { k -> (Int32, Int32)? in
+                let p = k.split(separator: "x").compactMap { Int32($0) }
+                return p.count == 2 ? (p[0], p[1]) : nil
+            }
+            .sorted { Int($0.0) * Int($0.1) > Int($1.0) * Int($1.1) }
+        guard let i = sizes.firstIndex(where: { $0 == (sel.width, sel.height) }), sizes.count > 1 else { return }
+        let next = sizes[(i + 1) % sizes.count]
+        let m = videoModes.filter { $0.width == next.0 && $0.height == next.1 }.min { abs($0.fps - sel.fps) < abs($1.fps - sel.fps) }
+        if let m { Haptics.tick(); settings.videoModeKey = m.id }
+    }
+
+    func cycleVideoFps() {
+        guard let sel = selectedVideo else { return }
+        let rates = videoModes.filter { $0.width == sel.width && $0.height == sel.height }.sorted { $0.fps < $1.fps }
+        guard let i = rates.firstIndex(of: sel), rates.count > 1 else { return }
+        Haptics.tick()
+        settings.videoModeKey = rates[(i + 1) % rates.count].id
+    }
+
+    // ---- zoom wheel -----------------------------------------------------------------------------
+    /// Displayed zoom range (1 = main camera).
+    var zoomRange: ClosedRange<CGFloat> {
+        if usesPhysicalLens, let first = lenses.first, let last = lenses.last {
+            return first.factor...max(first.factor + 0.1, min(last.factor * 6, max(30, last.factor * 2)))
+        }
+        let base = zoomStops.first { abs($0.factor - 1) < 0.01 }?.deviceZoom ?? 1
+        let lo = (config?.minZoom ?? 1) / base
+        let hi = min(config?.maxZoom ?? 10, base * 30) / base
+        return lo...max(lo + 0.1, hi)
+    }
+
+    func setZoomFactor(_ f: CGFloat) {
+        let r = zoomRange
+        let t = min(max(f, r.lowerBound), r.upperBound)
+        guard zoomFactor > 0 else { return }
+        pinch(t / zoomFactor)
+    }
+
     func cycleFlash() {
+        Haptics.tap()
         switch flash {
         case .off: flash = mode.isVideo ? .torch : .auto
         case .auto: flash = .on
@@ -404,13 +590,52 @@ final class CameraViewModel: ObservableObject {
         let svc = service
         let extra: [(String, String)] = [
             ("Imaging core", String(cString: lumen_core_version())),
-            ("AI models", "denoise \(ai.hasDenoiser ? "✓" : "–") · AI zoom \(ai.hasUpscaler ? "✓" : "–")"),
+            ("AI models", "denoise \(ai.hasDenoiser ? "✓" : "–") · AI zoom \(ai.hasUpscaler ? "✓" : "–") · portrait \(ai.hasSegmenter ? "✓" : "–")"),
             ("Thermal state", "\(ProcessInfo.processInfo.thermalState.rawValue) (0 nominal … 3 critical)"),
             ("", ""),
         ]
+        if !cameraAvailable {
+            hardwareRows = extra + [("Camera", "None on this device (Simulator): controls use stand-in values")]
+            return
+        }
         svc.queue.async { [weak self] in
             let rows = svc.hardwareReport()
             Task { @MainActor in self?.hardwareRows = extra + rows }
+        }
+    }
+
+    /// Saves three generated test images through the normal library path (UI tests only).
+    private func seedGalleryForUITest() async {
+        guard LumenAssets.ids.isEmpty else { return }
+        for i in 0..<3 {
+            let size = CGSize(width: 1200, height: 1600)
+            let img = UIGraphicsImageRenderer(size: size).image { ctx in
+                let hue = CGFloat(i) / 3
+                UIColor(hue: hue, saturation: 0.55, brightness: 0.9, alpha: 1).setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                UIColor(hue: hue + 0.15, saturation: 0.6, brightness: 0.5, alpha: 1).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: 300, y: 500, width: 600, height: 600))
+            }
+            guard let cg = img.cgImage,
+                  let enc = PhotoLibrary.encode(cg, orientation: 1, exif: [kCGImagePropertyExifUserComment as String: "UI test image \(i + 1)"],
+                                                tiff: [kCGImagePropertyTIFFSoftware as String: "Lumen Camera UI test"], quality: 0.9)
+            else { continue }
+            try? await PhotoLibrary.save(photo: enc.0, uti: enc.1)
+        }
+    }
+
+    /// Latest Lumen capture for the thumbnail (also after the gallery deleted something).
+    func refreshThumbnail() {
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized ||
+                PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited else { return }
+        Task.detached(priority: .utility) {
+            let first = LumenAssets.fetch().first
+            guard let a = first else {
+                await MainActor.run { self.thumbnail = nil }
+                return
+            }
+            let img = await GalleryImages.image(a, side: 256)
+            await MainActor.run { self.thumbnail = img }
         }
     }
 
@@ -425,6 +650,7 @@ final class CameraViewModel: ObservableObject {
 
     // ---- shutter ----------------------------------------------------------------------------
     func shutter() {
+        guard cameraAvailable else { Haptics.reject(); toast("This device has no camera to capture with"); return }
         if busy {
             if mode == .astro { astroCancel.value = true }
             return
@@ -461,8 +687,10 @@ final class CameraViewModel: ObservableObject {
     private func takePhoto() async {
         guard !busy else { return }
         busy = true
-        busyText = "Capturing"
+        busyText = mode == .astro || night ? "Hold still" : ""
         progress = 0
+        Haptics.confirm()
+        shutterTick += 1
         defer {
             busy = false
             busyText = ""
@@ -531,6 +759,7 @@ final class CameraViewModel: ObservableObject {
                 Task { @MainActor in
                     guard let self else { return }
                     self.busy = false
+                    Haptics.confirm()
                     self.recording = true
                     self.recordSeconds = 0
                     self.recordTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -550,6 +779,7 @@ final class CameraViewModel: ObservableObject {
     }
 
     private func stopRecording() {
+        Haptics.confirm()
         recordTimer?.invalidate()
         recordTimer = nil
         recording = false
