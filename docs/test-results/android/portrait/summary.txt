@@ -1,0 +1,4 @@
+person     480x640: subject 10.7% of frame, background detail kept 33%, subject detail kept 100% (rc=0)
+dog        500x500: subject 8.8% of frame, background detail kept 22%, subject detail kept 100% (rc=0)
+astronaut  512x512: subject 43.1% of frame, background detail kept 54%, subject detail kept 100% (rc=0)
+PORTRAIT CHECK PASSED
