@@ -70,42 +70,42 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 | Feature | Result |
 |---|---|
 | Imaging core tests | ✅ 109 checks passed, 0 failed |
-| Launch | ✅ cold start 1991 ms |
+| Launch | ✅ cold start 2165 ms |
 | Resume | ✅ camera session reopened (2 sessions) |
 | Settings: pick a value | ✅ Photo > Engine > Phone processing |
-| Photo (instant) | ✅ shutter_free=443ms saved=1108ms |
-| Rapid shots | ✅ 5/5 saved within 4115 ms |
+| Photo (instant) | ✅ shutter_free=359ms saved=584ms |
+| Rapid shots | ✅ 5/5 saved within 3152 ms |
 | Aspect 3:4 | ✅ saved 1856x1392 (long/short 1.333) |
 | Aspect 9:16 | ✅ saved 1280x720 (long/short 1.778) |
 | Aspect 1:1 | ✅ saved 1392x1392 (long/short 1.000) |
 | Aspect Full | ✅ saved 1280x576 (long/short 2.222) |
 | Exposure dial | ✅ state ev=1 |
-| Self-timer 3 s | ✅ photo taken after 3856 ms |
+| Self-timer 3 s | ✅ photo taken after 3900 ms |
 | Look (live colour effect) | ➖ emulated camera offers no colour effects |
 | Flash / torch | ✅ state flash=TORCH |
-| Night (multi-frame) | ✅ shot kind=night-merge shutter_free=2143ms saved=9995ms aspect=3:4 · night captured=8/8 2118ms |
+| Night (multi-frame) | ✅ shot kind=night-merge shutter_free=1967ms saved=6596ms aspect=3:4 · night captured=8/8 1798ms |
 | Tap to focus | ✅ state focus=tap 0.50,0.48 |
 | Exposure slider (drag after tap) | ✅ state ev=4 |
 | AE/AF lock (long press) | ✅ state focus=lock 0.50,0.48 |
 | Zoom lens pills | ✅ state zoomStop=2 |
-| Zoom wheel (drag) | ✅ state zoom=1.03 |
+| Zoom wheel (drag) | ✅ state zoom=1.02 |
 | Pinch zoom | ➖ adb cannot send two-finger gestures (pinch is wired to the same zoom call) |
 | Swipe viewfinder to change mode | ✅ state mode=VIDEO |
 | Portrait aperture dial | ✅ state aperture=2.2 |
-| Portrait (segmentation + background blur) | ✅ portrait 1392x1856 f/2.0 segment=4139ms blur=4901ms coverage=0.000 |
+| Portrait (segmentation + background blur) | ✅ portrait 1392x1856 f/2.0 segment=1986ms blur=2957ms coverage=0.000 |
 | Pro: EV | ✅ state ev=1 |
 | Pro: ISO | ✅ state pro iso=100 shutter=null wb=null focus=null |
 | Pro: shutter | ✅ state pro iso=160 shutter=41666 wb=null focus=null |
 | Pro: manual focus | ✅ state pro iso=160 shutter=83333 wb=null focus=0.0 |
 | Pro: white balance | ✅ state pro iso=160 shutter=83333 wb=2000 focus=0.41666666 |
-| Pro photo | ✅ shot kind=isp shutter_free=479ms saved=1139ms aspect=3:4 |
+| Pro photo | ✅ shot kind=isp shutter_free=348ms saved=537ms aspect=3:4 |
 | Pro presets sheet | ✅ opens |
-| Night sky (astro stack) | ✅ shot kind=astro-stack shutter_free=4794ms saved=4794ms aspect=3:4 |
+| Night sky (astro stack) | ✅ shot kind=astro-stack shutter_free=4281ms saved=4281ms aspect=3:4 |
 | Frame-rate list (all camera rates) | ✅ 15 fps, 24 fps, 25 fps, 30 fps |
 | Bitrate up to 150 Mb/s | ✅ selected |
 | Video quick format pills | ✅ resolution + fps pills shown |
-| Video recording | ✅ codec_name=h264 width=1280 height=720 avg_frame_rate=19440000/993287 bit_rate=458138 |
-| Gyro data (Gyroflow .gcsv) | ✅ samples: 1059 over 10.58 s = 100 Hz; first sample at -0.076 s from the first video frame; video 11.04 s |
+| Video recording | ✅ codec_name=h264 width=1280 height=720 avg_frame_rate=2542500/116761 bit_rate=484428 |
+| Gyro data (Gyroflow .gcsv) | ✅ samples: 1030 over 10.29 s = 100 Hz; first sample at -0.025 s from the first video frame; video 10.38 s |
 | Pro Video controls | ✅ shown |
 | Switch camera (front) | ✅ front photo: kind=isp |
 | Gallery opens | ✅ in-app viewer |
@@ -124,7 +124,7 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 ### iOS app, UI tests on three screen sizes (iOS 26.5 Simulator)
 
 <!-- IOS_TABLE -->
-**132 passed, 0 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
+**131 passed, 1 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
 
 | Feature | iPhone SE | iPhone 17 Pro Max | iPad Pro 13″ |
 |---|---|---|---|
@@ -134,7 +134,7 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 | Gallery button | ✅ | ✅ | ✅ |
 | Mode carousel | ✅ | ✅ | ✅ |
 | Zoom pills | ✅ | ✅ | ✅ |
-| Shutter without a camera explains itself | ✅ | ✅ | ✅ |
+| Shutter without a camera explains itself | ✅ | ✅ | ❌ |
 | Mode: video | ✅ | ✅ | ✅ |
 | Mode: portrait | ✅ | ✅ | ✅ |
 | Mode: pro | ✅ | ✅ | ✅ |
@@ -173,6 +173,8 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 | Gallery delete | ✅ | ✅ | ✅ |
 | Gallery closes | ✅ | ✅ | ✅ |
 <!-- /IOS_TABLE -->
+
+The one ❌ is the Simulator-only check that pressing the shutter on a device without a camera shows a message: it passes on all three Simulators in some runs and misses on one of them in others (the message did not appear within 8 s of two presses). It does not involve capture; it is being looked into.
 
 <p>
 <img src="docs/test-results/ios/screens/large-01-camera.png" width="140" alt="iPhone camera">
