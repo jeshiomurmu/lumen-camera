@@ -136,11 +136,21 @@ final class LumenUITests: XCTestCase {
         if b.exists && b.label != "Done" { b.tap() }
     }
 
+    /// Waits for an element while answering any permission prompt that blocks the app.
+    @discardableResult
+    private func waitFor(_ labels: [String], timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if labels.contains(where: { el($0).exists }) { return true }
+            answerAlerts()
+            sleep(1)
+        }
+        return labels.contains(where: { el($0).exists })
+    }
+
+    /// The camera screen is ready once the (stand-in) lenses are listed.
     private func waitCamera() {
-        sleep(2)
-        answerAlerts()
-        _ = el("Shutter").waitForExistence(timeout: 20)
-        answerAlerts()
+        waitFor(["Zoom 1"], timeout: 30)
         sleep(1)
     }
 
@@ -157,7 +167,7 @@ final class LumenUITests: XCTestCase {
         record("Zoom pills", exists("Zoom 1") && exists("Zoom 2"), "stand-in lenses .5 / 1 / 2 / 5")
         let shutter = el("Shutter")
         shutter.tap()
-        record("Shutter without a camera explains itself", exists("This device has no camera to capture with"))
+        record("Shutter without a camera explains itself", exists("This device has no camera to capture with", wait: 3))
     }
 
     func test2_Modes() {
@@ -178,7 +188,8 @@ final class LumenUITests: XCTestCase {
         record("Tap a mode name on the carousel", video.isSelected, "PHOTO → VIDEO")
         selectMode("VIDEO")
         record("Video shutter is a record button", (shutter.value as? String) == "Record", "\(shutter.value ?? "")")
-        let before = el("Video frame rate").label
+        let vfr = el("Video frame rate")
+        let before = vfr.waitForExistence(timeout: 3) ? vfr.label : ""
         tap("Video frame rate"); sleep(1)
         record("Video frame-rate pill cycles", exists("Video frame rate"), before)
         selectMode("PHOTO")
@@ -203,12 +214,13 @@ final class LumenUITests: XCTestCase {
         }
         tap("Control exposure"); sleep(1)
         let dial = el("Exposure dial")
-        let v0 = dial.value as? String
-        if dial.waitForExistence(timeout: 3) {
+        var v0: String?, v1: String?
+        if dial.waitForExistence(timeout: 5) {
+            v0 = dial.value as? String
             dial.swipeLeft()
             sleep(1)
+            v1 = dial.value as? String
         }
-        let v1 = el("Exposure dial").value as? String
         shot("05-exposure")
         record("Exposure dial", v0 != nil && v1 != nil && v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")
         tap("Control timer"); sleep(1)
@@ -229,12 +241,15 @@ final class LumenUITests: XCTestCase {
         selectMode("PORTRAIT")
         tap("Portrait aperture"); sleep(1)
         let d = el("Aperture dial")
-        let v0 = d.value as? String
-        if d.waitForExistence(timeout: 3) { d.swipeRight() }
-        sleep(1)
-        let v1 = el("Aperture dial").value as? String
+        var v0: String?, v1: String?
+        if d.waitForExistence(timeout: 5) {
+            v0 = d.value as? String
+            d.swipeRight()
+            sleep(1)
+            v1 = d.value as? String
+        }
         shot("06-portrait-aperture")
-        record("Portrait aperture dial", v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")
+        record("Portrait aperture dial", v0 != nil && v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")
         tap("Hide controls")
         selectMode("PRO")
         var changed = 0
@@ -266,7 +281,7 @@ final class LumenUITests: XCTestCase {
         waitCamera()
         tap("Settings"); sleep(2)
         shot("09-settings")
-        record("Settings opens", app.navigationBars["Settings"].waitForExistence(timeout: 4))
+        record("Settings opens", app.navigationBars["Settings"].waitForExistence(timeout: 10))
         var pages = 0
         for page in ["Photo", "Video", "Portrait", "Night sky", "Viewfinder", "Haptics", "Cameras & lenses", "Hardware report", "About Lumen"] {
             if tapRow(page) {
@@ -307,12 +322,12 @@ final class LumenUITests: XCTestCase {
 
     func test6_Gallery() {
         waitCamera()
-        tap("Gallery"); sleep(2)
-        answerAlerts()
-        sleep(3)
+        tap("Gallery")
+        waitFor(["Share", "No captures yet", "Photo access is off"], timeout: 30)
+        sleep(1)
         shot("12-gallery")
         record("Gallery opens", exists("Gallery screen", wait: 6))
-        let hasItems = exists("Share", wait: 6)
+        let hasItems = exists("Share", wait: 2)
         record("Gallery shows Lumen's saved photos", hasItems, hasItems ? "3 test images saved through the app" : "empty")
         guard hasItems else { tap("Close gallery"); return }
         app.swipeRight(); sleep(1)

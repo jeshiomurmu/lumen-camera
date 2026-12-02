@@ -220,8 +220,11 @@ struct RulerDial: View {
             }
             .frame(height: 30)
             .shadow(color: .black.opacity(0.4), radius: 1.5)
-            .contentShape(Rectangle())
-            .gesture(
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        .gesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { v in
                         if startIndex == nil { startIndex = idx }
@@ -233,10 +236,7 @@ struct RulerDial: View {
                         }
                     }
                     .onEnded { _ in startIndex = nil }
-            )
-        }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 12)
+        )
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(labels.isEmpty ? "" : labels[idx])
@@ -274,19 +274,20 @@ struct ZoomControl: View {
                 HStack(spacing: 4) {
                     ForEach(stops) { s in
                         let sel = s == active
-                        Text(sel ? Format.zoom(factor) : ZoomStop.label(s.factor))
-                            .font(.system(size: sel ? 13 : 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(sel ? LumenColors.accent : .white)
-                            .turned(rotation)
-                            .frame(width: 42, height: 42)
-                            .background(Circle().fill(Color.black.opacity(sel ? 0.4 : 0.24)))
-                            .scaleEffect(sel ? 1 : 0.82)
-                            .animation(Motion.bouncy, value: sel)
-                            .contentShape(Circle())
-                            .onTapGesture { Haptics.tick(); onStop(s) }
-                            .onLongPressGesture(minimumDuration: 0.35) { Haptics.tap(); showWheel() }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityLabel("Zoom \(ZoomStop.label(s.factor))")
+                        Button { Haptics.tick(); onStop(s) } label: {
+                            Text(sel ? Format.zoom(factor) : ZoomStop.label(s.factor))
+                                .font(.system(size: sel ? 13 : 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(sel ? LumenColors.accent : .white)
+                                .turned(rotation)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(Color.black.opacity(sel ? 0.4 : 0.24)))
+                                .scaleEffect(sel ? 1 : 0.82)
+                                .animation(Motion.bouncy, value: sel)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in Haptics.tap(); showWheel() })
+                        .accessibilityLabel("Zoom \(ZoomStop.label(s.factor))")
                     }
                 }
                 .padding(4)
@@ -407,23 +408,30 @@ struct ModeCarousel: View {
             let offset = geo.size.width / 2 - before - w(current) / 2 + drag
             HStack(spacing: gap) {
                 ForEach(modes) { m in
-                    Text(m.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .kerning(0.8)
-                        .foregroundStyle(m == current ? LumenColors.accent : .white)
-                        .overlayShadow()
-                        .fixedSize()
-                        .background(GeometryReader { g in Color.clear.preference(key: ModeWidthKey.self, value: [m: g.size.width]) })
-                        .onTapGesture { if enabled && m != current { Haptics.tick(); onSelect(m) } }
-                        .accessibilityAddTraits(m == current ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityLabel("Mode \(m.rawValue)")
+                    Button { if enabled && m != current { Haptics.tick(); onSelect(m) } } label: {
+                        Text(m.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .kerning(0.8)
+                            .foregroundStyle(m == current ? LumenColors.accent : .white)
+                            .overlayShadow()
+                            .fixedSize()
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .background(GeometryReader { g in Color.clear.preference(key: ModeWidthKey.self, value: [m: g.size.width]) })
+                    .accessibilityAddTraits(m == current ? .isSelected : [])
+                    .accessibilityLabel("Mode \(m.rawValue)")
                 }
-                Text("MORE")
-                    .font(.system(size: 13, weight: .semibold)).kerning(0.8)
-                    .foregroundStyle(LumenColors.textDim).overlayShadow().fixedSize()
-                    .onTapGesture { Haptics.tap(); onMore() }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("More modes")
+                Button { Haptics.tap(); onMore() } label: {
+                    Text("MORE")
+                        .font(.system(size: 13, weight: .semibold)).kerning(0.8)
+                        .foregroundStyle(LumenColors.textDim).overlayShadow().fixedSize()
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More modes")
             }
             .offset(x: offset)
             .frame(height: geo.size.height)
@@ -575,7 +583,40 @@ struct ShutterButton: View {
     let progress: Float
     let countdown: Int
     let action: () -> Void
-    @State private var pressed = false
+
+    var body: some View {
+        Button(action: action) {
+            ShutterFace(mode: mode, recording: recording, busy: busy, progress: progress, countdown: countdown)
+        }
+        .buttonStyle(ShutterPressStyle())
+        .accessibilityLabel("Shutter")
+        .accessibilityValue(mode.isVideo ? (recording ? "Stop recording" : "Record") : "Take photo")
+    }
+}
+
+private struct ShutterPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .environment(\.shutterPressed, configuration.isPressed)
+            .animation(Motion.snappy, value: configuration.isPressed)
+    }
+}
+
+private struct ShutterPressedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var shutterPressed: Bool {
+        get { self[ShutterPressedKey.self] }
+        set { self[ShutterPressedKey.self] = newValue }
+    }
+}
+
+private struct ShutterFace: View {
+    let mode: CaptureMode
+    let recording: Bool
+    let busy: Bool
+    let progress: Float
+    let countdown: Int
+    @Environment(\.shutterPressed) private var pressed
 
     var body: some View {
         let fill: Color = mode.isVideo ? LumenColors.record
@@ -601,18 +642,7 @@ struct ShutterButton: View {
         .frame(width: 80, height: 80)
         .contentShape(Circle())
         .animation(Motion.bouncy, value: recording)
-        .animation(Motion.snappy, value: pressed)
         .animation(Motion.snappy, value: countdown)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !pressed { pressed = true } }
-                .onEnded { _ in pressed = false; action() }
-        )
-        .accessibilityElement()
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Shutter")
-        .accessibilityValue(mode.isVideo ? (recording ? "Stop recording" : "Record") : "Take photo")
-        .accessibilityAction { action() }
     }
 }
 
@@ -638,20 +668,21 @@ struct ProChips: View {
             HStack(spacing: 4) {
                 ForEach(values) { v in
                     let sel = v.param == selected
-                    VStack(spacing: 1) {
-                        Text(v.param.rawValue).font(LumenType.controlSmall)
-                            .foregroundStyle(sel ? .black.opacity(0.7) : LumenColors.textDim)
-                        Text(v.value).font(LumenType.control)
-                            .foregroundStyle(sel ? .black : (v.auto ? .white : LumenColors.accent))
+                    Button { Haptics.tick(); onSelect(v.param) } label: {
+                        VStack(spacing: 1) {
+                            Text(v.param.rawValue).font(LumenType.controlSmall)
+                                .foregroundStyle(sel ? .black.opacity(0.7) : LumenColors.textDim)
+                            Text(v.value).font(LumenType.control)
+                                .foregroundStyle(sel ? .black : (v.auto ? .white : LumenColors.accent))
+                        }
+                        .frame(minWidth: 52)
+                        .padding(.horizontal, 6).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(sel ? LumenColors.accent : Color.black.opacity(0.3)))
+                        .opacity(v.available ? 1 : 0.45)
+                        .contentShape(Rectangle())
                     }
-                    .frame(minWidth: 52)
-                    .padding(.horizontal, 6).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(sel ? LumenColors.accent : Color.black.opacity(0.3)))
-                    .opacity(v.available ? 1 : 0.45)
-                    .contentShape(Rectangle())
-                    .onTapGesture { Haptics.tick(); onSelect(v.param) }
-                    .onLongPressGesture { Haptics.heavy(); onReset(v.param) }
-                    .accessibilityAddTraits(.isButton)
+                    .buttonStyle(.plain)
+                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in Haptics.heavy(); onReset(v.param) })
                     .accessibilityLabel("Pro \(v.param.rawValue)")
                     .accessibilityValue(v.value)
                 }

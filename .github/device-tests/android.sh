@@ -44,7 +44,7 @@ dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /s
 # centre of the element whose content-desc (or text) is $1 (exact match preferred, else prefix)
 find_xy() {
   python3 - "$@" <<'PY'
-import re, sys
+import html, re, sys
 want = sys.argv[1]
 exact = len(sys.argv) > 2
 try: xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
@@ -57,7 +57,7 @@ for m in re.finditer(r'<node[^>]*>', xml):
     for attr in ('content-desc', 'text'):
         d = re.search(attr + r'="([^"]*)"', n)
         if not d or not d.group(1): continue
-        desc = d.group(1)
+        desc = html.unescape(d.group(1))
         x1, y1, x2, y2 = map(int, b.groups())
         if desc == want:
             print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}"); sys.exit()
