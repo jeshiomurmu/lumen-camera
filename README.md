@@ -64,7 +64,9 @@ Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](
 
 ### Android app, feature by feature (emulators set up like a Galaxy A16 5G)
 
-Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 2340 screen at 450 dpi and 4 GB of RAM, one on **Android 16** (what the A16 runs today) and one on **Android 14** (what it shipped with). The back camera is the emulator's **3D virtual scene**, a rendered living room, instead of a test pattern; like the A16 it has no RAW and no manual ISO or shutter, so the tests go through the same phone-frame paths (night merge, night-sky stacking) the A16 uses. It is a 1.2 MP camera without zoom or flash, so those rows show ➖.
+Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 2340 screen at 450 dpi and 4 GB of RAM, one on **Android 16** (what the A16 runs today) and one on **Android 14** (what it shipped with). The back camera is the emulator's **3D virtual scene**, a rendered living room, instead of a test pattern. It is a LIMITED camera with no manual ISO or shutter, like the A16 (on Android 14 it has no RAW either, again like the A16), and the tests use the phone's own processing, so night shots and night-sky stacking go through the same phone-frame paths the A16 uses. It is a 1.2 MP camera without zoom or flash, so those rows show ➖.
+
+iOS UI test cases that the Simulator itself fails to start are retried once; any that still do not complete are listed as failures.
 
 <img src="docs/test-results/android/camera-sample.jpg" width="220" alt="A photo the emulated camera took">
 
@@ -76,22 +78,22 @@ Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 23
 | Feature | Android 16 | Android 14 | Detail (Android 16) |
 |---|---|---|---|
 | Imaging core tests | ✅ | ✅ | 109 checks passed, 0 failed |
-| Launch | ✅ | ✅ | cold start 1499 ms |
+| Launch | ✅ | ✅ | cold start 1986 ms |
 | Resume | ✅ | ✅ | camera session reopened (2 sessions) |
 | Settings: pick a value | ✅ | ✅ | Photo > Engine > Phone processing |
-| Photo (instant) | ✅ | ✅ | shutter_free=247ms saved=398ms |
-| Rapid shots | ✅ | ✅ | 5/5 saved within 2696 ms |
-| Camera picture saved | ✅ | ✅ | 1280x960 stored, EXIF orientation 6, shown portrait · mean 102 · contrast (std) 47.6 |
+| Photo (instant) | ✅ | ✅ | shutter_free=383ms saved=960ms |
+| Rapid shots | ✅ | ✅ | 5/5 saved within 3512 ms |
+| Camera picture saved | ✅ | ✅ | 1280x960 stored, EXIF orientation 6, shown portrait · mean 102 · contrast (std) 47.5 |
 | Photo orientation (phone upright → portrait photo) | ✅ | ✅ | EXIF orientation 6 |
 | Aspect 3:4 | ✅ | ✅ | saved 1280x960 (long/short 1.333) |
 | Aspect 9:16 | ✅ | ✅ | saved 1280x720 (long/short 1.778) |
 | Aspect 1:1 | ✅ | ✅ | saved 960x960 (long/short 1.000) |
 | Aspect Full | ✅ | ✅ | saved 1280x590 (long/short 2.169) |
 | Exposure dial | ✅ | ✅ | state ev=1 |
-| Self-timer 3 s | ✅ | ✅ | photo taken after 4508 ms |
+| Self-timer 3 s | ✅ | ✅ | photo taken after 4755 ms |
 | Look (live colour effect) | ➖ | ➖ | emulated camera offers no colour effects |
 | Flash / torch | ➖ | ➖ | emulated camera has no flash |
-| Night (multi-frame) | ✅ | ✅ | shot kind=night-merge shutter_free=1810ms saved=3126ms aspect=3:4 · night captured=8/8 1739ms |
+| Night (multi-frame) | ✅ | ✅ | shot kind=night-merge shutter_free=1731ms saved=3431ms aspect=3:4 · night captured=8/8 1619ms |
 | Tap to focus | ✅ | ✅ | state focus=tap 0.50,0.46 |
 | Exposure slider (drag after tap) | ✅ | ✅ | state ev=4 |
 | AE/AF lock (long press) | ✅ | ✅ | state focus=lock 0.50,0.46 |
@@ -100,20 +102,20 @@ Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 23
 | Pinch zoom | ➖ | ➖ | adb cannot send two-finger gestures (pinch is wired to the same zoom call) |
 | Swipe viewfinder to change mode | ✅ | ✅ | state mode=VIDEO |
 | Portrait aperture dial | ✅ | ✅ | state aperture=2.2 |
-| Portrait (segmentation + background blur) | ✅ | ✅ | portrait 960x1280 f/2.0 segment=1361ms blur=596ms coverage=0.000 |
+| Portrait (segmentation + background blur) | ✅ | ✅ | portrait 960x1280 f/2.0 segment=1581ms blur=507ms coverage=0.000 |
 | Pro: EV | ✅ | ✅ | state ev=1 |
 | Pro: ISO | ➖ | ➖ | camera does not allow manual ISO |
 | Pro: shutter | ➖ | ➖ | camera does not allow manual shutter |
 | Pro: manual focus | ✅ | ✅ | state pro iso=null shutter=null wb=null focus=0.0 |
-| Pro: white balance | ✅ | ✅ | state pro iso=null shutter=null wb=2000 focus=0.0020833334 |
-| Pro photo | ✅ | ✅ | shot kind=isp shutter_free=232ms saved=301ms aspect=3:4 |
+| Pro: white balance | ✅ | ✅ | state pro iso=null shutter=null wb=2000 focus=0.004166667 |
+| Pro photo | ✅ | ✅ | shot kind=isp shutter_free=296ms saved=421ms aspect=3:4 |
 | Pro presets sheet | ✅ | ✅ | opens |
-| Night sky (astro stack) | ✅ | ✅ | shot kind=astro-stack shutter_free=7803ms saved=7803ms aspect=3:4 |
+| Night sky (astro stack) | ✅ | ✅ | shot kind=astro-stack shutter_free=7046ms saved=7046ms aspect=3:4 |
 | Frame-rate list (all camera rates) | ✅ | ✅ | 15 fps, 24 fps, 25 fps, 30 fps |
 | Bitrate up to 150 Mb/s | ✅ | ✅ | selected |
 | Video quick format pills | ✅ | ✅ | resolution + fps pills shown |
-| Video recording | ✅ | ✅ | codec_name=h264 width=1280 height=720 avg_frame_rate=1357500/93689 bit_rate=2325697 |
-| Gyro data (Gyroflow .gcsv) | ✅ | ✅ | samples: 1244 over 12.43 s = 100 Hz; first sample at +0.034 s from the first video frame; video 12.50 s |
+| Video recording | ✅ | ✅ | codec_name=h264 width=1280 height=720 avg_frame_rate=4432500/311533 bit_rate=2273683 |
+| Gyro data (Gyroflow .gcsv) | ✅ | ✅ | samples: 1305 over 13.04 s = 100 Hz; first sample at +0.029 s from the first video frame; video 13.85 s |
 | Pro Video controls | ✅ | ✅ | shown |
 | Switch camera (front) | ✅ | ✅ | front photo: kind=isp |
 | Gallery opens | ✅ | ✅ | in-app viewer |
@@ -132,37 +134,37 @@ Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 23
 ### iOS app, UI tests on three screen sizes (iOS 26.5 Simulator)
 
 <!-- IOS_TABLE -->
-**98 passed, 0 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
+**132 passed, 0 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
 
 | Feature | iPhone SE | iPhone 17 Pro Max | iPad Pro 13″ |
 |---|---|---|---|
-| Launch: camera screen | ✅ | — | — |
-| Top bar: settings | ✅ | — | — |
-| Top bar: controls chevron | ✅ | — | — |
-| Gallery button | ✅ | — | — |
-| Mode carousel | ✅ | — | — |
-| Zoom pills | ✅ | — | — |
-| Shutter without a camera explains itself | ✅ | — | — |
-| Mode: video | ✅ | — | ✅ |
-| Mode: portrait | ✅ | — | ✅ |
-| Mode: pro | ✅ | — | ✅ |
-| Mode: night-sky | ✅ | — | ✅ |
-| Mode: pro-video | ✅ | — | ✅ |
-| Mode: photo | ✅ | — | ✅ |
-| Tap a mode name on the carousel | ✅ | — | ✅ |
-| Video shutter is a record button | ✅ | — | ✅ |
-| Video frame-rate pill cycles | ✅ | — | ✅ |
-| Swipe to change mode | ✅ | — | ✅ |
-| Controls strip opens | ✅ | — | ✅ |
-| Aspect 9:16 | ✅ | — | ✅ |
-| Aspect 1:1 | ✅ | — | ✅ |
-| Aspect Full | ✅ | — | ✅ |
-| Aspect 3:4 | ✅ | — | ✅ |
-| Exposure dial | ✅ | — | ✅ |
-| Timer 3 s | ✅ | — | ✅ |
-| Night on/off | ✅ | — | ✅ |
-| Controls strip closes | ✅ | — | ✅ |
-| Zoom pill | ✅ | — | ✅ |
+| Launch: camera screen | ✅ | ✅ | ✅ |
+| Top bar: settings | ✅ | ✅ | ✅ |
+| Top bar: controls chevron | ✅ | ✅ | ✅ |
+| Gallery button | ✅ | ✅ | ✅ |
+| Mode carousel | ✅ | ✅ | ✅ |
+| Zoom pills | ✅ | ✅ | ✅ |
+| Shutter without a camera explains itself | ✅ | ✅ | ✅ |
+| Mode: video | ✅ | ✅ | ✅ |
+| Mode: portrait | ✅ | ✅ | ✅ |
+| Mode: pro | ✅ | ✅ | ✅ |
+| Mode: night-sky | ✅ | ✅ | ✅ |
+| Mode: pro-video | ✅ | ✅ | ✅ |
+| Mode: photo | ✅ | ✅ | ✅ |
+| Tap a mode name on the carousel | ✅ | ✅ | ✅ |
+| Video shutter is a record button | ✅ | ✅ | ✅ |
+| Video frame-rate pill cycles | ✅ | ✅ | ✅ |
+| Swipe to change mode | ✅ | ✅ | ✅ |
+| Controls strip opens | ✅ | ✅ | ✅ |
+| Aspect 9:16 | ✅ | ✅ | ✅ |
+| Aspect 1:1 | ✅ | ✅ | ✅ |
+| Aspect Full | ✅ | ✅ | ✅ |
+| Aspect 3:4 | ✅ | ✅ | ✅ |
+| Exposure dial | ✅ | ✅ | ✅ |
+| Timer 3 s | ✅ | ✅ | ✅ |
+| Night on/off | ✅ | ✅ | ✅ |
+| Controls strip closes | ✅ | ✅ | ✅ |
+| Zoom pill | ✅ | ✅ | ✅ |
 | Portrait ƒ pill opens the aperture dial | ✅ | ✅ | ✅ |
 | Portrait aperture dial | ✅ | ✅ | ✅ |
 | Pro dials (ISO, shutter, EV, focus, WB) | ✅ | ✅ | ✅ |
@@ -181,8 +183,6 @@ Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 23
 | Gallery delete | ✅ | ✅ | ✅ |
 | Gallery closes | ✅ | ✅ | ✅ |
 <!-- /IOS_TABLE -->
-
-The one ❌ is the Simulator-only check that pressing the shutter on a device without a camera shows a message: it passes on all three Simulators in some runs and misses on one of them in others (the message did not appear within 8 s of two presses). It does not involve capture; it is being looked into.
 
 <p>
 <img src="docs/test-results/ios/screens/large-01-camera.png" width="140" alt="iPhone camera">
