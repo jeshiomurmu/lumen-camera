@@ -399,8 +399,13 @@ class PhotoPipeline(
             }
         }
         var captured = 0
+        var failure: Exception? = null
+        val t0 = android.os.SystemClock.elapsedRealtime()
         try {
-            engine.captureYuvBurst(frames, null, null, evSteps) { shot ->
+            // the whole burst is bounded: a camera that stops delivering frames must not leave
+            // the shutter busy; whatever arrived is still merged
+            kotlinx.coroutines.withTimeout(30_000L) {
+              engine.captureYuvBurst(frames, null, null, evSteps) { shot ->
                 val img = shot.image
                 val p = img.planes
                 if (w == 0) { w = img.width; h = img.height; firstResult = shot.result }
@@ -410,9 +415,23 @@ class PhotoPipeline(
                 queue.send(planes to geo)
                 captured++
                 progress("Hold still", captured.toFloat() / frames)
+              }
             }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) {
+                queue.close(); consumer.join(); if (handle != 0L) NativeCore.yuvMergeDestroy(handle)
+                throw e
+            }
+            failure = e
         } finally {
             queue.close()
+        }
+        android.util.Log.i("LumenPerf", "night captured=$captured/$frames ${android.os.SystemClock.elapsedRealtime() - t0}ms" +
+            (failure?.let { " stopped: ${it.javaClass.simpleName} ${it.message}" } ?: ""))
+        if (captured < 2) {
+            consumer.join()
+            if (handle != 0L) NativeCore.yuvMergeDestroy(handle)
+            throw failure ?: IllegalStateException("no frames from the camera")
         }
         return bg.async(Dispatchers.Default) {
             consumer.join()

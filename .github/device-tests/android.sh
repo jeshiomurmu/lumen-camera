@@ -222,7 +222,8 @@ else check "Flash / torch" 2 "emulated camera has no flash"; fi
 tapd "Control night"; sleep 0.5
 S=$(state_after "state night=true" tapd "Night On"); sleep 3
 L=$(take "shot kind" 90)
-echo "$L" | grep -qE "kind=(night-merge|raw-burst)" && check "Night (multi-frame)" 0 "$L" || check "Night (multi-frame)" 1 "$L $S"
+NL=$(perf_lines | grep "night captured" | tail -1)
+echo "$L" | grep -qE "kind=(night-merge|raw-burst)" && check "Night (multi-frame)" 0 "$L · $NL" || check "Night (multi-frame)" 1 "$L $S $NL"
 shot 08-night
 tapd "Night Off"; sleep 2
 close_controls

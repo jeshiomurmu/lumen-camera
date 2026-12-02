@@ -774,7 +774,15 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                         pipeline.lumenBurst(bg, plan, s.night, st, rot, s.controls.zoomRatio, s.controls.wbKelvin, s.controls.wbTint, crop, progress)
                             .also { lastHeavy = it }
                     }
-                    yuvNight -> pipeline.yuvNight(bg, st, rot, crop, progress).also { lastHeavy = it }
+                    yuvNight -> try {
+                        pipeline.yuvNight(bg, st, rot, crop, progress).also { lastHeavy = it }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                        // the camera stopped delivering frames: still take the picture
+                        kind = "isp-night-fallback"
+                        toast("Night merge stopped (${e.message ?: "camera"}): saved a normal photo")
+                        pipeline.ispJpeg(bg, rot, st.jpegQuality, crop)
+                    }
                     // Everything else: the phone's own ISP, zero shutter lag, saved in the background.
                     else -> pipeline.ispJpeg(bg, rot, st.jpegQuality, crop)
                 }

@@ -159,7 +159,8 @@ struct CameraScreen: View {
                 .offset(x: (W - pvW) / 2, y: y)
                 .animation(Motion.standard, value: pvH)
             VStack(spacing: 0) {
-                topBar.padding(.top, max(top, 6))
+                // iPadOS keeps the top-centre edge for its own window controls: start lower there
+                topBar.padding(.top, max(top, UIDevice.current.userInterfaceIdiom == .pad ? 30 : 6))
                 statusLine
                 Spacer(minLength: 0)
                 bottomControls(short: short, showModes: true, showShutter: true)
@@ -201,7 +202,7 @@ struct CameraScreen: View {
                 previewStack.frame(width: pvW, height: pvH).clipped()
                     .animation(Motion.standard, value: pvW)
                 VStack(spacing: 0) {
-                    centreStatus.padding(.top, 12)
+                    centreStatus.padding(.top, max(inset.top, 30))
                     statusLine
                     Spacer()
                     bottomControls(short: true, showModes: false, showShutter: false).padding(.bottom, 12)
