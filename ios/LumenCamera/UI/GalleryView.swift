@@ -195,17 +195,18 @@ struct GalleryView: View {
         HStack {
             Button { Haptics.tap(); onClose() } label: {
                 Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+                    .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.45))).background(.ultraThinMaterial, in: Circle())
             }
             .accessibilityLabel("Close gallery")
             Spacer()
             VStack(spacing: 1) {
                 if grid {
-                    Text("\(assets.count) captures").font(LumenType.headline)
+                    Text("\(assets.count) captures").font(LumenType.headline).overlayShadow()
                 } else if let a = current {
                     Text(a.creationDate.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "").font(LumenType.headline)
+                        .overlayShadow()
                     Text(a.creationDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "")
-                        .font(LumenType.caption).foregroundStyle(LumenColors.textDim)
+                        .font(LumenType.caption).foregroundStyle(.white.opacity(0.85)).overlayShadow()
                 }
             }
             Spacer()
@@ -214,7 +215,7 @@ struct GalleryView: View {
                 withAnimation(Motion.standard) { grid.toggle() }
             } label: {
                 Image(systemName: grid ? "rectangle" : "square.grid.3x3").font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+                    .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.45))).background(.ultraThinMaterial, in: Circle())
             }
             .accessibilityLabel(grid ? "Single item" : "All captures")
             .opacity(assets.isEmpty ? 0 : 1)
@@ -246,7 +247,9 @@ struct GalleryView: View {
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 10)
+        .background(Capsule().fill(Color.black.opacity(0.45)))
         .background(.ultraThinMaterial, in: Capsule())
+        .frame(maxWidth: 520)
         .padding(.horizontal, 24)
         .padding(.bottom, 12)
     }

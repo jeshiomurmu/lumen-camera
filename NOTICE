@@ -16,6 +16,16 @@ Real-ESRGAN general-x4v3 weights (Xintao Wang et al.) — BSD 3-Clause License
   https://github.com/xinntao/Real-ESRGAN
   Downloaded by tools/export_models.py; network re-implemented in that script.
 
+LR-ASPP MobileNetV3-Large segmentation weights (torchvision, COCO with VOC labels)
+  — BSD 3-Clause License
+  https://github.com/pytorch/vision
+  Downloaded by tools/export_models.py and exported as the portrait subject model.
+
+Inter typeface (Rasmus Andersson) — SIL Open Font License 1.1
+  https://github.com/rsms/inter
+  Bundled in the Android app (android/app/src/main/res/font); licence in
+  third_party/inter/LICENSE.txt.
+
 Algorithms re-implemented from the literature (no code copied):
   - Hasinoff et al., "Burst photography for high dynamic range and low-light
     imaging on mobile cameras", ACM TOG 35(6), 2016 (HDR+ align and merge).

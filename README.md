@@ -10,75 +10,100 @@
 
 ⭐ If you like the idea, star the repo; it helps other people find it. Phone owners: a [device report](https://github.com/jeshiomurmu/lumen-camera/issues/new?template=device-report.yml) from your phone is the most useful contribution right now (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-A pro camera app for **Android** (Kotlin + Jetpack Compose + Camera2) and **iOS** (Swift + SwiftUI + AVFoundation). Both apps share one open-source C++ imaging core. The core does HDR+-style burst merging, night and astro stacking, colour science and DNG writing. Open-source AI models run on the device for denoising and zoom. The interface is an original flagship-style layout: lens pills, a mode carousel, a Pro panel with ruler dials, and a big shutter.
+A pro camera app for **Android** (Kotlin + Jetpack Compose + Camera2) and **iOS** (Swift + SwiftUI + AVFoundation). Both apps share one open-source C++ imaging core. The core does HDR+-style burst merging, night and astro stacking, portrait depth-of-field, colour science and DNG writing. Open-source AI models run on the device for denoising, zoom and finding the subject of a portrait.
 
 Every hardware capability is reached through **public platform APIs only**, at the highest level each phone exposes. There is no root, no HAL patching, no private iOS APIs and no thermal-limit bypass. [docs/HARDWARE_UNLOCKS.md](docs/HARDWARE_UNLOCKS.md) explains why, and what that means for each feature.
+
+## Interface
+
+<p>
+<img src="docs/test-results/android/screens/01-launch.png" width="150" alt="Camera">
+<img src="docs/test-results/android/screens/03-controls.png" width="150" alt="Quick controls">
+<img src="docs/test-results/android/screens/09-focus.png" width="150" alt="Focus and exposure">
+<img src="docs/test-results/android/screens/15-pro-dial.png" width="150" alt="Pro dials">
+<img src="docs/test-results/android/screens/30-settings.png" width="150" alt="Settings">
+<img src="docs/test-results/android/screens/27-gallery-grid.png" width="150" alt="Gallery">
+</p>
+
+*Android, from the emulator test run (its camera shows a synthetic scene): camera · quick controls · tap to focus with the exposure sun · Pro dials · settings · gallery.*
+
+A calm, native-feeling camera in the spirit of Apple's Human Interface Guidelines, with Lumen's own look (no Apple or Samsung artwork, icons or names):
+
+- **Nothing between you and the picture.** Controls float on the viewfinder without dark plates; a soft shadow keeps white glyphs readable on any scene. One warm accent colour marks what is active.
+- **One gesture vocabulary.** Tap to focus, drag the sun to brighten, long-press for AE/AF lock, swipe the viewfinder or the mode names to change mode, pinch or drag the lens pills for the zoom wheel. The chevron swaps the modes for quick controls (flash, night, aperture, aspect, exposure, timer, looks, video format).
+- **Motion that follows your finger.** Spring animations everywhere; the shutter morphs into a stop square while recording; switching modes or cameras bridges the gap with a blurred still (and a flip for the front camera) instead of a black frame.
+- **Haptics** on dial detents, zoom stops, mode changes, the shutter and AE/AF lock (can be turned off).
+- **Settings like the system's own:** inset grouped lists, one page per topic, current values on the right, choices on their own page with a checkmark.
+- **Every screen size.** Phones keep the camera upright and turn the glyphs with the phone; tablets, foldables, iPads and desktop windows rotate and get a side-rail layout. The preview sits under the top bar for 3:4, under the status bar for 9:16, and edge to edge for Full.
+- **Type:** Inter (SIL Open Font License) on Android, the system font on iOS, with tabular digits for every number that changes.
 
 ## Features
 
 | | Android | iOS |
 |---|---|---|
-| **Photo engine** | Lumen burst (RAW align + robust merge) · device ISP · OEM Camera2 extensions (Night, HDR, Bokeh, …) | Lumen burst (Bayer RAW brackets) · Apple pipeline (Photonic Engine / Deep Fusion) · Apple ProRAW |
+| **Photo engine** | Lumen burst (RAW align + robust merge) · device ISP with zero shutter lag · OEM Camera2 extensions (Night, HDR, Bokeh, …) | Lumen burst (Bayer RAW brackets) · Apple pipeline (Photonic Engine / Deep Fusion) · Apple ProRAW |
 | **Resolution** | Full sensor (`SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION`: 50 / 200 MP where offered) | Up to 48 MP (Apple pipeline / ProRAW); 12 MP Bayer RAW for the Lumen burst |
-| **Night** | Handheld burst, up to 15 frames, OIS-aware exposure plan | Same plan, using bracketed RAW captures |
-| **Astro** (tripod) | Star detection → triangle matching → RANSAC → sigma-clip / median / mean / star-trail stack · dark frames · hot pixels · gradient removal · auto-stretch | same core |
-| **Pro (manual)** | ISO, shutter (up to the sensor maximum), EV, manual focus, Kelvin WB + tint, presets · Android 16 shutter/ISO priority | ISO, shutter, EV, lens position, Kelvin WB + tint, presets · Camera Control sliders (ISO, focus, zoom, EV) |
+| **Aspect** | 3:4 · 9:16 · 1:1 · Full (screen ratio), on the viewfinder and in the file | same |
+| **Night** | Handheld burst merge, from RAW or, on phones without RAW, from the phone's own frames (YUV merge) | Same plan, using bracketed RAW captures |
+| **Night sky** (tripod) | Star detection → triangle matching → RANSAC → sigma-clip / median / mean / star-trail stack · dark frames · gradient removal · auto-stretch. Phones without RAW stack many ISP frames instead | same core (Bayer RAW) |
+| **Portrait** | On-device subject model (LR-ASPP MobileNetV3: people, cats, dogs) → guided-filter edges → lens blur in linear light, ƒ1.4 – ƒ16 | Apple depth and portrait matte where the camera has them; otherwise the same subject model (Core ML) and blur |
+| **Pro (manual)** | ISO, shutter (up to the sensor maximum), EV, manual focus, Kelvin WB + tint, presets · Android 16 shutter/ISO priority | ISO, shutter, EV, lens position, Kelvin WB + tint, presets · Camera Control sliders |
 | **RAW** | DNG 1.4 (merged bursts: 16-bit, cleaner than one frame) | Original Apple DNG / ProRAW + Lumen-merged DNG |
-| **AI** (open source) | FFDNet denoise, Real-ESRGAN ×4 "AI zoom" via ONNX Runtime + NNAPI | same models converted to Core ML (Neural Engine) |
-| **Video** | HEVC / AVC / AV1 / APV (Samsung's pro codec, Android 16) · bitrate up to the encoder maximum · 10-bit HLG · Lumen Log + `.cube` LUT · open gate 4:3 · 120/240 fps high speed | HEVC / H.264 / ProRes 422 HQ / ProRes RAW (iPhone 17 Pro, iOS 26) · bitrate control where iOS allows it · HLG · Apple Log / Apple Log 2 · open gate · strongest stabilization mode |
-| **Gyro data** | Gyroscope + accelerometer saved with each clip as a Gyroflow `.gcsv` (frame-clock timing, IMU orientation, rolling-shutter readout); in-camera stabilisation off for those clips | — (planned) |
+| **AI** (open source) | FFDNet denoise, Real-ESRGAN ×4 "AI zoom", portrait segmentation via ONNX Runtime | same models converted to Core ML (Neural Engine) |
+| **Looks** | Live colour effects the camera offers (Mono, Sepia, Aqua, Poster) | — |
+| **Video** | HEVC / AVC / AV1 / APV · bitrate up to 150 Mb/s and beyond where the encoder allows · every frame rate the camera offers, incl. 120 / 240 fps high speed · 10-bit HLG · Lumen Log + `.cube` LUT · open gate 4:3 | HEVC / H.264 / ProRes 422 HQ / ProRes RAW (iPhone 17 Pro, iOS 26) · bitrate up to 800 Mb/s where iOS allows it · HLG · Apple Log / Apple Log 2 · open gate · strongest stabilization mode |
+| **Cinema tools** | Shutter angle, frame guides, safe areas, false colour, zebras, peaking, audio meters, timecode | Zebras, peaking, waveform, histogram |
+| **Gyro data** | Gyroscope + accelerometer saved with each clip as a Gyroflow `.gcsv` (frame-clock timing, IMU orientation, rolling-shutter readout); in-camera stabilisation off for those clips | Same `.gcsv` format, saved in Files › Lumen › Gyro; stabilization off for those clips |
+| **Gallery** | In-app viewer for Lumen's captures: swipe, pinch / double-tap zoom, swipe down to close, video playback, grid, details (EXIF), share, delete | same (Photos library, Lumen's items only) |
 | **Audio** | AAC 48 kHz stereo, external mics | AAC or 24-bit PCM, external USB-C / Bluetooth mics |
-| **Viewfinder** | RGB + luma histogram, focus peaking, zebras, level, grid | + luma waveform |
 | **Safety** | Thermal warning; stops recording when severe | Thermal warning; stops recording when critical |
 
 ## Test results
 
-Every push runs the core test suite and the real apps on an **Android emulator** and an **iOS Simulator** in GitHub Actions ([device-tests.yml](.github/workflows/device-tests.yml)). The Android test drives the actual UI through its accessibility labels (shutter, aspect ratio, settings, modes) and reads the app's own timing log. Raw logs, screenshots and the captured files are in [`docs/test-results/`](docs/test-results), which the workflow updates after each run.
+Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](.github/workflows/device-tests.yml)): the real APK on an **Android emulator**, and the real iOS app with **UI tests on three Simulators** (iPhone SE, iPhone 17 Pro Max, iPad Pro 13"). The tests press the actual buttons through their accessibility labels, read the app's own log and check the saved files. Logs, screenshots and per-feature PASS / FAIL lists are in [`docs/test-results/`](docs/test-results), updated after each run.
 
-### Camera app (Android 14 emulator, API 34, x86_64, 2 cores)
+### Android app, feature by feature (Android 14 emulator, x86_64, 2 cores)
 
-Ranges cover the last three runs; shared CI machines vary up to 3× in speed between runs.
+ANDROID_TABLE
 
-| Test | Result |
-|---|---|
-| Cold launch | 1.7 – 2.2 s, no crashes |
-| Leave the app and come back | camera reopens |
-| Photo, phone processing: shutter free again | **0.27 – 0.62 s** after the tap (file written in the background) |
-| Photo, phone processing: file saved | 0.41 – 1.5 s after the tap |
-| 5 taps, 300 ms apart | **5 / 5 photos saved** within 3.0 – 3.8 s |
-| Aspect 3:4 | saved 1856×1392 → 1.333 ✅ |
-| Aspect 9:16 | saved 1280×720 → 1.778 ✅ |
-| Aspect 1:1 | saved 1392×1392 → 1.000 ✅ |
-| Aspect Full | saved 1280×576 → 2.222 = screen ratio ✅ |
-| Night (merge of 8 phone frames) | shutter free 1.7 – 2.1 s, saved 3.5 – 9.8 s |
-| Lumen RAW merge | shutter free 0.74 – 1.26 s, saved 10 – 32 s (merging on the emulator's 2 cores) |
-| Settings → Video → Bitrate 150 Mb/s | selectable ✅; frame rates listed = every rate the camera offers |
-| Video recording | file saved, playable (H.264 1280×720) |
-| Gyro log (Gyroflow) | motion injected into the emulator's gyroscope found in the `.gcsv` (200 / 200 samples); log covers the whole clip (8.86 s vs 8.87 s video) at 100 Hz, the emulator's limit; **read by Gyroflow's own parser** (telemetry-parser) |
-| Camera calls blocking the UI thread | **0** (was several per run before 1.0.14) |
-| UI frame time, 50th / 90th percentile | 34 / 61 to 65 / 105 ms across runs (57 / 89 ms before), software-rendered graphics: too noisy to judge smoothness |
+### iOS app, UI tests on three screen sizes (iOS 26.5 Simulator)
+
+IOS_TABLE
+
+<p>
+<img src="docs/test-results/ios/screens/large-01-camera.png" width="140" alt="iPhone camera">
+<img src="docs/test-results/ios/screens/large-07-pro-iso.png" width="140" alt="iPhone Pro dial">
+<img src="docs/test-results/ios/screens/large-10-settings-video.png" width="140" alt="iPhone video settings">
+<img src="docs/test-results/ios/screens/small-03-controls.png" width="140" alt="iPhone SE quick controls">
+<img src="docs/test-results/ios/screens/ipad-15-gallery-grid.png" width="190" alt="iPad gallery">
+</p>
+
+*iOS Simulator screenshots: iPhone 17 Pro Max camera · Pro ISO dial · video settings · iPhone SE quick controls · iPad gallery. The Simulator has no camera, so the viewfinder says so.*
+
+### Portrait on real photos
+
+The exported portrait model and the C++ blur run on three real photos (from torchvision's documentation assets) in every build, exactly as the apps call them:
+
+| Photo | Subject found | Background detail kept | Subject detail kept |
+|---|---|---|---|
+| Person (480×640) | 10.7 % of the frame | 33 % (blurred) | 100 % (sharp) |
+| Dog (500×500) | 8.8 % | 22 % | 100 % |
+| Astronaut (512×512) | 43.1 % | 54 % | 100 % |
+
+The subject masks are in [`docs/test-results/android/portrait/`](docs/test-results/android/portrait).
 
 ### Imaging core (same C++ on both platforms)
 
-| | Android emulator | iPhone 17 Pro Max Simulator, iOS 26.5 |
+| | Android emulator | iOS Simulator (Apple M1, virtual) |
 |---|---|---|
-| Core test suite | **103 / 103 passed** | **103 / 103 passed** |
+| Core test suite | **109 / 109 passed** | **109 / 109 passed** |
 | Night merge of phone (YUV) frames, 8 frames, handheld shift | luma +7.1 dB, colour noise +8.7 dB, 0 ghost pixels | identical |
 | 8-frame RAW burst (handheld shake) | 31.64 → 37.04 dB PSNR (+5.40 dB) | identical |
 | Astro star registration | 0.663° found vs 0.660° true | identical |
-| 12 MP night merge speed | 419 ms / frame (2 cores) | 149 ms / frame |
+| 12 MP portrait (mask refine + blur) | 395 ms | 336 ms |
+| 12 MP night merge | 407 ms / frame | 317 ms / frame |
 
-<p>
-<img src="docs/test-results/android/aspect-3x4.png" width="160" alt="3:4 framing">
-<img src="docs/test-results/android/aspect-Full.png" width="160" alt="Full-screen framing">
-<img src="docs/test-results/android/pro.png" width="160" alt="Pro mode">
-<img src="docs/test-results/android/settings.png" width="160" alt="Settings">
-<img src="docs/test-results/android/settings-video.png" width="160" alt="Video settings">
-</p>
-
-*3:4 · Full · Pro · Settings · Video settings, from the emulator run (its camera shows a synthetic scene).*
-
-**What these tests cannot show:** an emulator has no real sensor, lens or hardware video encoder. Its software H.264 encoder tops out at 12 Mb/s and its scene barely moves, so the video bitrate and frame rate it measures say nothing about a real phone. Frame times come from software-rendered graphics and are much slower than on a phone. Real-world photos (landscapes, night, video) from real phones are very welcome: please open a [device report](https://github.com/jeshiomurmu/lumen-camera/issues/new?template=device-report.yml).
+**What these tests cannot show:** an emulator has no real sensor, lens or hardware video encoder, and the iOS Simulator has no camera at all. The emulator's software H.264 encoder tops out at 12 Mb/s and its graphics are rendered in software, so its video bitrate and frame times say nothing about a real phone; on iOS the Simulator checks the interface, navigation, settings, gallery and layouts, not capture. Real-world photos and videos from real phones are very welcome: please open a [device report](https://github.com/jeshiomurmu/lumen-camera/issues/new?template=device-report.yml).
 
 ## Repository layout
 
@@ -108,7 +133,7 @@ Ready-made installers are on the [Releases page](https://github.com/jeshiomurmu/
 ```bash
 cmake -S core -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/lumen_tests out/            # 82 checks; writes PPM previews + DNGs
+./build/lumen_tests out/            # 109 checks; writes PPM previews + DNGs
 pip install rawpy tifffile numpy && python core/tests/validate_dng.py out/
 ./build/lumen_cli merge --profile vivid --dng merged.dng out.ppm burst_*.dng   # your own uncompressed DNGs
 ```
@@ -123,7 +148,7 @@ cp models/*.onnx android/app/src/main/assets/models/
 # xcrun coremlcompiler compile models/<name>.mlpackage ios/LumenCamera/Resources/Models/
 ```
 
-The script downloads the official FFDNet and Real-ESRGAN weights. It exports fixed-tile ONNX graphs that the Neural Engine and NNAPI can run whole, and checks them against PyTorch. Without the models the apps still work; the AI switches simply have no effect.
+The script downloads the official FFDNet, Real-ESRGAN and LR-ASPP (portrait) weights. It exports fixed-tile ONNX graphs that the Neural Engine and NNAPI can run whole, and checks them against PyTorch. Without the models the apps still work; the AI switches simply have no effect.
 
 ### 3. Android
 
@@ -145,7 +170,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the roadmap, how to run the core test
 
 ## Design decisions
 
-- **Original UI.** The layout follows flagship camera conventions, but it uses no Samsung (or other) icons, artwork, fonts or trademarked feature names.
+- **Original UI.** The layout follows familiar camera and iOS conventions, but it uses no Apple, Samsung (or other) icons, artwork or trademarked feature names. Android uses the open-source Inter typeface.
 - **No root, Xposed or HAL patches.** These are device-specific, unverifiable from source, and can brick a phone or break banking/DRM attestation. The app gets the most each phone allows through public APIs. Those limits are set by the vendor.
 - **No thermal bypass.** Throttling protects the battery and the sensor. The app warns you and stops a recording before the system has to.
 - **No private iOS APIs.** They break between iOS versions and would get the app rejected.
@@ -156,6 +181,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the roadmap, how to run the core test
 - HDR+ burst pipeline: Hasinoff et al., *Burst photography for high dynamic range and low-light imaging on mobile cameras*, SIGGRAPH Asia 2016 (re-implemented).
 - Demosaic: Malvar, He & Cutler 2004. Exposure fusion: Mertens, Kautz & Van Reeth 2007. Guided filter: He, Sun & Tang.
 - Planckian locus: Kim et al. Star matching: triangle-invariant matching after Valdes et al. (the idea behind *astroalign*). Auto-stretch: PixInsight-style midtone transfer.
-- AI models: **FFDNet** (Kai Zhang et al., KAIR, MIT) and **Real-ESRGAN general-x4v3** (Xintao Wang et al., BSD-3-Clause), run with **ONNX Runtime** (MIT).
+- AI models: **FFDNet** (Kai Zhang et al., KAIR, MIT), **Real-ESRGAN general-x4v3** (Xintao Wang et al., BSD-3-Clause) and **LR-ASPP MobileNetV3** (torchvision, BSD-3-Clause), run with **ONNX Runtime** (MIT) and Core ML.
+- Typeface: **Inter** by Rasmus Andersson (SIL Open Font License 1.1).
 
 Lumen Camera is licensed under Apache-2.0 (see `LICENSE`). Third-party notices are in `NOTICE`.

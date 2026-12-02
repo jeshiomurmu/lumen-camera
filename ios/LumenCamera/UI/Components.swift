@@ -434,7 +434,8 @@ struct ModeCarousel: View {
                 .accessibilityLabel("More modes")
             }
             .offset(x: offset)
-            .frame(height: geo.size.height)
+            // full-width hit area: on wide screens the names sit beyond the row's own width
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .animation(Motion.standard, value: current)
             .animation(Motion.standard, value: drag == 0)
             .onPreferenceChange(ModeWidthKey.self) { widths = $0 }

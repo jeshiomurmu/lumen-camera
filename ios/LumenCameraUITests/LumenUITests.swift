@@ -131,6 +131,24 @@ final class LumenUITests: XCTestCase {
         return false
     }
 
+    /// A steady horizontal drag across a dial (a fling can be too fast to register steps).
+    private func drag(_ e: XCUIElement, left: Bool) {
+        let from = e.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.75 : 0.25, dy: 0.7))
+        let to = e.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.25 : 0.75, dy: 0.7))
+        from.press(forDuration: 0.1, thenDragTo: to, withVelocity: 300, thenHoldForDuration: 0.1)
+    }
+
+    /// Taps `label` until `appears` shows (a tap during an animation can miss).
+    @discardableResult
+    private func tapUntil(_ label: String, appears: String) -> Bool {
+        for _ in 0..<3 {
+            if exists(appears, wait: 0.5) { return true }
+            tap(label)
+            if exists(appears, wait: 3) { return true }
+        }
+        return false
+    }
+
     private func back() {
         let b = app.navigationBars.buttons.element(boundBy: 0)
         if b.exists && b.label != "Done" { b.tap() }
@@ -150,7 +168,13 @@ final class LumenUITests: XCTestCase {
 
     /// The camera screen is ready once the (stand-in) lenses are listed.
     private func waitCamera() {
-        waitFor(["Zoom 1"], timeout: 30)
+        let end = Date().addingTimeInterval(40)
+        while Date() < end && !el("Zoom 1").exists {
+            answerAlerts()
+            // a harmless tap above the top bar lets the interruption monitor answer any prompt
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+            sleep(2)
+        }
         sleep(1)
     }
 
@@ -205,28 +229,28 @@ final class LumenUITests: XCTestCase {
         tap("Show controls"); sleep(1)
         shot("03-controls")
         record("Controls strip opens", exists("Control aspect") && exists("Control exposure") && exists("Control timer"))
-        tap("Control aspect"); sleep(1)
+        tapUntil("Control aspect", appears: "Aspect 3:4")
         for a in ["9:16", "1:1", "Full", "3:4"] {
             let ok = tap("Aspect \(a)")
             sleep(1)
             shot("04-aspect-\(a.replacingOccurrences(of: ":", with: "x"))")
             record("Aspect \(a)", ok && exists("Aspect \(a)"))
         }
-        tap("Control exposure"); sleep(1)
+        tapUntil("Control exposure", appears: "Exposure dial")
         let dial = el("Exposure dial")
         var v0: String?, v1: String?
         if dial.waitForExistence(timeout: 5) {
             v0 = dial.value as? String
-            dial.swipeLeft()
+            drag(dial, left: true)
             sleep(1)
             v1 = dial.value as? String
         }
         shot("05-exposure")
         record("Exposure dial", v0 != nil && v1 != nil && v0 != v1, "\(v0 ?? "-") → \(v1 ?? "-")")
-        tap("Control timer"); sleep(1)
+        tapUntil("Control timer", appears: "Timer 3 s")
         record("Timer 3 s", tap("Timer 3 s"))
         tap("Timer Off")
-        tap("Control night"); sleep(1)
+        tapUntil("Control night", appears: "Night On")
         record("Night on/off", tap("Night On") && tap("Night Off"))
         tap("Hide controls"); sleep(1)
         record("Controls strip closes", exists("Mode PHOTO"))
@@ -239,12 +263,18 @@ final class LumenUITests: XCTestCase {
     func test4_PortraitAndPro() {
         waitCamera()
         selectMode("PORTRAIT")
-        tap("Portrait aperture"); sleep(1)
+        let viaPill = tapUntil("Portrait aperture", appears: "Aperture dial")
+        record("Portrait ƒ pill opens the aperture dial", viaPill)
+        if !viaPill {
+            shot("06a-after-pill")
+            if !exists("Hide controls", wait: 1) { tap("Show controls") }
+            tapUntil("Control aperture", appears: "Aperture dial")
+        }
         let d = el("Aperture dial")
         var v0: String?, v1: String?
         if d.waitForExistence(timeout: 5) {
             v0 = d.value as? String
-            d.swipeRight()
+            drag(d, left: true)
             sleep(1)
             v1 = d.value as? String
         }
@@ -258,7 +288,7 @@ final class LumenUITests: XCTestCase {
             let dial = app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ' dial'")).firstMatch
             if dial.waitForExistence(timeout: 2) {
                 let a = dial.value as? String
-                dial.swipeLeft()
+                drag(dial, left: true)
                 sleep(1)
                 if a != (dial.value as? String) { changed += 1 }
             }
