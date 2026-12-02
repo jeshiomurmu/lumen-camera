@@ -1,4 +1,6 @@
 line 39: error: -[LumenCameraUITests.LumenUITests test1_LaunchAndCameraScreen] : XCTAssertTrue failed - Zoom pills stand-in lenses .5 / 1 / 2 / 5
+line 39: error: -[LumenCameraUITests.LumenUITests test3_QuickControls] : XCTAssertTrue failed - Aspect 9:16 
+line 39: error: -[LumenCameraUITests.LumenUITests test3_QuickControls] : XCTAssertTrue failed - Aspect 1:1 
+line 39: error: -[LumenCameraUITests.LumenUITests test3_QuickControls] : XCTAssertTrue failed - Aspect Full 
+line 39: error: -[LumenCameraUITests.LumenUITests test3_QuickControls] : XCTAssertTrue failed - Aspect 3:4 
 line 39: error: -[LumenCameraUITests.LumenUITests test4_PortraitAndPro] : XCTAssertTrue failed - Portrait aperture dial ƒ 2.8 → ƒ 2.8
-line 39: error: -[LumenCameraUITests.LumenUITests test5_Settings] : XCTAssertTrue failed - Settings opens 
-line 39: error: -[LumenCameraUITests.LumenUITests test6_Gallery] : XCTAssertTrue failed - Gallery shows Lumen's saved photos empty

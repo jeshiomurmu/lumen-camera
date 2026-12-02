@@ -1,3 +1,2 @@
-line 39: error: -[LumenCameraUITests.LumenUITests test1_LaunchAndCameraScreen] : XCTAssertTrue failed - Shutter without a camera explains itself 
 line 39: error: -[LumenCameraUITests.LumenUITests test2_Modes] : XCTAssertTrue failed - Tap a mode name on the carousel PHOTO → VIDEO
-line 232: error: -[LumenCameraUITests.LumenUITests test4_PortraitAndPro] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Any` -> `Elements matching predicate 'identifier == "Aperture dial" OR label == "Aperture dial"'`, given input App element pid: 70358
+line 39: error: -[LumenCameraUITests.LumenUITests test4_PortraitAndPro] : XCTAssertTrue failed - Portrait aperture dial - → -

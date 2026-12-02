@@ -4,7 +4,7 @@ PASS  Top bar: controls chevron
 PASS  Gallery button
 PASS  Mode carousel
 PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
-FAIL  Shutter without a camera explains itself
+PASS  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
 PASS  Mode: pro — Pro ISO shown
@@ -25,6 +25,9 @@ PASS  Timer 3 s
 PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
+FAIL  Portrait aperture dial — - → -
+PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
+PASS  Pro preset saved
 PASS  Settings opens
 PASS  Bitrate 150 Mb/s offered
 PASS  Bitrate 150 Mb/s selected

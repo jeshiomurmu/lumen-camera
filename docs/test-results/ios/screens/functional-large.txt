@@ -16,10 +16,10 @@ PASS  Video shutter is a record button — Record
 PASS  Video frame-rate pill cycles — Video frame rate
 PASS  Swipe to change mode — PHOTO → VIDEO
 PASS  Controls strip opens
-PASS  Aspect 9:16
-PASS  Aspect 1:1
-PASS  Aspect Full
-PASS  Aspect 3:4
+FAIL  Aspect 9:16
+FAIL  Aspect 1:1
+FAIL  Aspect Full
+FAIL  Aspect 3:4
 PASS  Exposure dial — +0.0 → +2.0
 PASS  Timer 3 s
 PASS  Night on/off
@@ -28,11 +28,16 @@ PASS  Zoom pill
 FAIL  Portrait aperture dial — ƒ 2.8 → ƒ 2.8
 PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
 PASS  Pro preset saved
-FAIL  Settings opens
+PASS  Settings opens
 PASS  Bitrate 150 Mb/s offered
 PASS  Bitrate 150 Mb/s selected
 PASS  Settings toggle (Grid) — 1 → 0
 PASS  Settings pages — 9/9 opened
 PASS  Settings closes
 PASS  Gallery opens
-FAIL  Gallery shows Lumen's saved photos — empty
+PASS  Gallery shows Lumen's saved photos — 3 test images saved through the app
+PASS  Gallery swipe to the previous photo
+PASS  Gallery details
+PASS  Gallery grid
+PASS  Gallery delete — one of 3 removed
+PASS  Gallery closes
