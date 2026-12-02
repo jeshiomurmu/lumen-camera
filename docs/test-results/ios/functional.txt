@@ -44,7 +44,7 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      small: 	 Executed 6 tests, with 0 failures (0 unexpected) in 468.027 (468.058) seconds
+      small: 	 Executed 6 tests, with 0 failures (0 unexpected) in 424.100 (424.126) seconds
 --- large (Lumen-large) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
@@ -90,7 +90,7 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 564.715 (564.727) seconds
+      large: 	 Executed 6 tests, with 0 failures (0 unexpected) in 442.696 (442.707) seconds
 --- ipad (Lumen-ipad) ---
 PASS  Launch: camera screen — shutter, top bar and modes shown
 PASS  Top bar: settings
@@ -98,7 +98,7 @@ PASS  Top bar: controls chevron
 PASS  Gallery button
 PASS  Mode carousel
 PASS  Zoom pills — stand-in lenses .5 / 1 / 2 / 5
-FAIL  Shutter without a camera explains itself
+PASS  Shutter without a camera explains itself
 PASS  Mode: video — Video resolution shown
 PASS  Mode: portrait — Portrait aperture shown
 PASS  Mode: pro — Pro ISO shown
@@ -120,7 +120,7 @@ PASS  Night on/off
 PASS  Controls strip closes
 PASS  Zoom pill
 PASS  Portrait ƒ pill opens the aperture dial
-PASS  Portrait aperture dial — ƒ 2.8 → ƒ 16.0
+FAIL  Portrait aperture dial — ƒ 2.8 → ƒ 2.8
 PASS  Pro dials (ISO, shutter, EV, focus, WB) — 5/5 changed
 PASS  Pro preset saved
 PASS  Settings opens
@@ -136,6 +136,6 @@ PASS  Gallery details
 PASS  Gallery grid
 PASS  Gallery delete — one of 3 removed
 PASS  Gallery closes
-      ipad: 	 Executed 6 tests, with 1 failure (0 unexpected) in 545.272 (545.508) seconds
+      ipad: 	 Executed 6 tests, with 1 failure (0 unexpected) in 418.634 (418.645) seconds
 
 SUMMARY: 132 passed, 1 failed (Simulator: no camera; capture and image quality are tested on Android hardware and on device)

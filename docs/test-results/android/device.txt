@@ -1,2 +1,4 @@
-device: sdk_gphone64_x86_64 · Android 14 (API 34)
-abi: x86_64 · cpus: 2
+profile: Galaxy A16 5G profile: 1080×2340 at 450 dpi, 4 GB RAM, 3D virtual-scene back camera
+device: sdk_gphone64_x86_64 · Android 16 (API 36)
+screen: 1080x2340 · density 450 dpi
+abi: x86_64 · cpus: 2 · RAM: 3.8 GB
