@@ -77,10 +77,24 @@ for spec in "small:$SMALL" "large:$LARGE" "ipad:$IPAD"; do
   mkdir -p "$PWD/$R/screens"
   TEST_RUNNER_LUMEN_SHOTS="$PWD/$R/screens" TEST_RUNNER_LUMEN_DEVICE="$tag" \
     xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$UDID" \
+    -retry-tests-on-failure -test-iterations 2 \
     -resultBundlePath "$PWD/uitest-$tag.xcresult" > "uitest-$tag.log" 2>&1
   echo "--- $tag ($NAME) ---" >> "$F"
   grep -o 'LUMEN-UITEST .*' "uitest-$tag.log" | sed 's/^LUMEN-UITEST //' | awk '!seen[$0]++' >> "$F"
   grep -E "Executed [0-9]+ tests?" "uitest-$tag.log" | tail -1 | sed "s/^/      $tag: /" >> "$F"
+  # a test case that still failed after its retry (e.g. the Simulator could not start the app)
+  # is listed too, so a missing check never looks like a pass
+  python3 - "uitest-$tag.log" >> "$F" <<'PY'
+import re, sys
+last = {}
+for m in re.finditer(r"Test Case '-\[LumenCameraUITests\.LumenUITests (\w+)\]' (passed|failed)", open(sys.argv[1], errors="ignore").read()):
+    last[m.group(1)] = m.group(2)
+log = open(sys.argv[1], errors="ignore").read()
+for name, st in last.items():
+    if st == "failed":
+        why = "the Simulator could not start the app" if re.search(name + r"\] : (Failed to launch|Failed to get background assertion)", log) else "see uitest-errors"
+        print(f"FAIL  UI test {name} did not complete — {why}")
+PY
   grep -E "error: -\[|Failed to|not hittable" "uitest-$tag.log" | sed 's#.*/LumenUITests.swift:#line #' | awk '!seen[$0]++' | head -25 > "$R/uitest-errors-$tag.txt" || true
   # screenshots: written by the test runner, or exported from the result bundle
   if ! ls "$R/screens/$tag-"0[1-9]*.png > /dev/null 2>&1; then

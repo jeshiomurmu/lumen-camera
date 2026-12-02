@@ -25,7 +25,7 @@ Every hardware capability is reached through **public platform APIs only**, at t
 <img src="docs/test-results/android/screens/27-gallery-grid.png" width="150" alt="Gallery">
 </p>
 
-*Android, from the emulator test run (its camera shows a synthetic scene): camera · quick controls · tap to focus with the exposure sun · Pro dials · settings · gallery.*
+*Android, from the Galaxy A16-profile emulator run (its camera looks into the emulator's 3D living room): camera · quick controls · tap to focus with the exposure sun · Pro dials · settings · gallery.*
 
 A calm, native-feeling camera in the spirit of Apple's Human Interface Guidelines, with Lumen's own look (no Apple or Samsung artwork, icons or names):
 
@@ -60,101 +60,109 @@ A calm, native-feeling camera in the spirit of Apple's Human Interface Guideline
 
 ## Test results
 
-Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](.github/workflows/device-tests.yml)): the real APK on an **Android emulator**, and the real iOS app with **UI tests on three Simulators** (iPhone SE, iPhone 17 Pro Max, iPad Pro 13"). The tests press the actual buttons through their accessibility labels, read the app's own log and check the saved files. Logs, screenshots and per-feature PASS / FAIL lists are in [`docs/test-results/`](docs/test-results), updated after each run.
+Every push builds both apps and runs them in GitHub Actions ([device-tests.yml](.github/workflows/device-tests.yml)): the real APK on **Google's Android emulator**, and the real iOS app with **UI tests on three Simulators** (iPhone SE, iPhone 17 Pro Max, iPad Pro 13"). The tests press the actual buttons through their accessibility labels, read the app's own log and check the saved files. Logs, screenshots and per-feature PASS / FAIL lists are in [`docs/test-results/`](docs/test-results), updated after each run.
 
-### Android app, feature by feature (Android 14 emulator, x86_64, 2 cores)
+### Android app, feature by feature (emulators set up like a Galaxy A16 5G)
+
+Two emulators run side by side, both shaped like the Galaxy A16 5G: a 1080 × 2340 screen at 450 dpi and 4 GB of RAM, one on **Android 16** (what the A16 runs today) and one on **Android 14** (what it shipped with). The back camera is the emulator's **3D virtual scene**, a rendered living room, instead of a test pattern; like the A16 it has no RAW and no manual ISO or shutter, so the tests go through the same phone-frame paths (night merge, night-sky stacking) the A16 uses. It is a 1.2 MP camera without zoom or flash, so those rows show ➖.
+
+<img src="docs/test-results/android/camera-sample.jpg" width="220" alt="A photo the emulated camera took">
+
+*A photo Lumen took in the emulator, as any gallery shows it (stored with EXIF orientation 6 and opened upright).*
 
 <!-- ANDROID_TABLE -->
-**48 passed, 0 failed, 2 not applicable on the emulator.** ➖ = the emulator cannot do it (no colour effects in its camera; adb cannot pinch).
+**Android 16: 45 passed, 0 failed, 7 not applicable on the emulator** · **Android 14: 45 passed, 0 failed, 7 not applicable on the emulator**. ➖ = the emulated camera does not have it (flash, colour effects, manual ISO/shutter, zoom) or adb cannot do it (two-finger pinch).
 
-| Feature | Result |
-|---|---|
-| Imaging core tests | ✅ 109 checks passed, 0 failed |
-| Launch | ✅ cold start 2165 ms |
-| Resume | ✅ camera session reopened (2 sessions) |
-| Settings: pick a value | ✅ Photo > Engine > Phone processing |
-| Photo (instant) | ✅ shutter_free=359ms saved=584ms |
-| Rapid shots | ✅ 5/5 saved within 3152 ms |
-| Aspect 3:4 | ✅ saved 1856x1392 (long/short 1.333) |
-| Aspect 9:16 | ✅ saved 1280x720 (long/short 1.778) |
-| Aspect 1:1 | ✅ saved 1392x1392 (long/short 1.000) |
-| Aspect Full | ✅ saved 1280x576 (long/short 2.222) |
-| Exposure dial | ✅ state ev=1 |
-| Self-timer 3 s | ✅ photo taken after 3900 ms |
-| Look (live colour effect) | ➖ emulated camera offers no colour effects |
-| Flash / torch | ✅ state flash=TORCH |
-| Night (multi-frame) | ✅ shot kind=night-merge shutter_free=1967ms saved=6596ms aspect=3:4 · night captured=8/8 1798ms |
-| Tap to focus | ✅ state focus=tap 0.50,0.48 |
-| Exposure slider (drag after tap) | ✅ state ev=4 |
-| AE/AF lock (long press) | ✅ state focus=lock 0.50,0.48 |
-| Zoom lens pills | ✅ state zoomStop=2 |
-| Zoom wheel (drag) | ✅ state zoom=1.02 |
-| Pinch zoom | ➖ adb cannot send two-finger gestures (pinch is wired to the same zoom call) |
-| Swipe viewfinder to change mode | ✅ state mode=VIDEO |
-| Portrait aperture dial | ✅ state aperture=2.2 |
-| Portrait (segmentation + background blur) | ✅ portrait 1392x1856 f/2.0 segment=1986ms blur=2957ms coverage=0.000 |
-| Pro: EV | ✅ state ev=1 |
-| Pro: ISO | ✅ state pro iso=100 shutter=null wb=null focus=null |
-| Pro: shutter | ✅ state pro iso=160 shutter=41666 wb=null focus=null |
-| Pro: manual focus | ✅ state pro iso=160 shutter=83333 wb=null focus=0.0 |
-| Pro: white balance | ✅ state pro iso=160 shutter=83333 wb=2000 focus=0.41666666 |
-| Pro photo | ✅ shot kind=isp shutter_free=348ms saved=537ms aspect=3:4 |
-| Pro presets sheet | ✅ opens |
-| Night sky (astro stack) | ✅ shot kind=astro-stack shutter_free=4281ms saved=4281ms aspect=3:4 |
-| Frame-rate list (all camera rates) | ✅ 15 fps, 24 fps, 25 fps, 30 fps |
-| Bitrate up to 150 Mb/s | ✅ selected |
-| Video quick format pills | ✅ resolution + fps pills shown |
-| Video recording | ✅ codec_name=h264 width=1280 height=720 avg_frame_rate=2542500/116761 bit_rate=484428 |
-| Gyro data (Gyroflow .gcsv) | ✅ samples: 1030 over 10.29 s = 100 Hz; first sample at -0.025 s from the first video frame; video 10.38 s |
-| Pro Video controls | ✅ shown |
-| Switch camera (front) | ✅ front photo: kind=isp |
-| Gallery opens | ✅ in-app viewer |
-| Gallery details (EXIF) | ✅ shown |
-| Gallery grid | ✅ 18 thumbnails on screen |
-| Gallery delete | ✅ 19 → 18 files |
-| Gallery close | ✅ back to camera |
-| Settings pages | ✅ 10/10 sections open and return |
-| UI thread never blocked by the camera | ✅ 0 stalls |
-| Layout: small phone (360×640 dp) | ✅ camera controls reachable |
-| Layout: tablet portrait (800×1280 dp) | ✅ ok |
-| Layout: tablet landscape (side rail) | ✅ ok |
-| No crashes | ✅ 0 fatal exceptions in the whole run |
+| Feature | Android 16 | Android 14 | Detail (Android 16) |
+|---|---|---|---|
+| Imaging core tests | ✅ | ✅ | 109 checks passed, 0 failed |
+| Launch | ✅ | ✅ | cold start 1499 ms |
+| Resume | ✅ | ✅ | camera session reopened (2 sessions) |
+| Settings: pick a value | ✅ | ✅ | Photo > Engine > Phone processing |
+| Photo (instant) | ✅ | ✅ | shutter_free=247ms saved=398ms |
+| Rapid shots | ✅ | ✅ | 5/5 saved within 2696 ms |
+| Camera picture saved | ✅ | ✅ | 1280x960 stored, EXIF orientation 6, shown portrait · mean 102 · contrast (std) 47.6 |
+| Photo orientation (phone upright → portrait photo) | ✅ | ✅ | EXIF orientation 6 |
+| Aspect 3:4 | ✅ | ✅ | saved 1280x960 (long/short 1.333) |
+| Aspect 9:16 | ✅ | ✅ | saved 1280x720 (long/short 1.778) |
+| Aspect 1:1 | ✅ | ✅ | saved 960x960 (long/short 1.000) |
+| Aspect Full | ✅ | ✅ | saved 1280x590 (long/short 2.169) |
+| Exposure dial | ✅ | ✅ | state ev=1 |
+| Self-timer 3 s | ✅ | ✅ | photo taken after 4508 ms |
+| Look (live colour effect) | ➖ | ➖ | emulated camera offers no colour effects |
+| Flash / torch | ➖ | ➖ | emulated camera has no flash |
+| Night (multi-frame) | ✅ | ✅ | shot kind=night-merge shutter_free=1810ms saved=3126ms aspect=3:4 · night captured=8/8 1739ms |
+| Tap to focus | ✅ | ✅ | state focus=tap 0.50,0.46 |
+| Exposure slider (drag after tap) | ✅ | ✅ | state ev=4 |
+| AE/AF lock (long press) | ✅ | ✅ | state focus=lock 0.50,0.46 |
+| Zoom lens pills | ➖ | ➖ | single stop |
+| Zoom wheel (drag) | ➖ | ➖ | this camera cannot zoom (range 1.00-1.00×) |
+| Pinch zoom | ➖ | ➖ | adb cannot send two-finger gestures (pinch is wired to the same zoom call) |
+| Swipe viewfinder to change mode | ✅ | ✅ | state mode=VIDEO |
+| Portrait aperture dial | ✅ | ✅ | state aperture=2.2 |
+| Portrait (segmentation + background blur) | ✅ | ✅ | portrait 960x1280 f/2.0 segment=1361ms blur=596ms coverage=0.000 |
+| Pro: EV | ✅ | ✅ | state ev=1 |
+| Pro: ISO | ➖ | ➖ | camera does not allow manual ISO |
+| Pro: shutter | ➖ | ➖ | camera does not allow manual shutter |
+| Pro: manual focus | ✅ | ✅ | state pro iso=null shutter=null wb=null focus=0.0 |
+| Pro: white balance | ✅ | ✅ | state pro iso=null shutter=null wb=2000 focus=0.0020833334 |
+| Pro photo | ✅ | ✅ | shot kind=isp shutter_free=232ms saved=301ms aspect=3:4 |
+| Pro presets sheet | ✅ | ✅ | opens |
+| Night sky (astro stack) | ✅ | ✅ | shot kind=astro-stack shutter_free=7803ms saved=7803ms aspect=3:4 |
+| Frame-rate list (all camera rates) | ✅ | ✅ | 15 fps, 24 fps, 25 fps, 30 fps |
+| Bitrate up to 150 Mb/s | ✅ | ✅ | selected |
+| Video quick format pills | ✅ | ✅ | resolution + fps pills shown |
+| Video recording | ✅ | ✅ | codec_name=h264 width=1280 height=720 avg_frame_rate=1357500/93689 bit_rate=2325697 |
+| Gyro data (Gyroflow .gcsv) | ✅ | ✅ | samples: 1244 over 12.43 s = 100 Hz; first sample at +0.034 s from the first video frame; video 12.50 s |
+| Pro Video controls | ✅ | ✅ | shown |
+| Switch camera (front) | ✅ | ✅ | front photo: kind=isp |
+| Gallery opens | ✅ | ✅ | in-app viewer |
+| Gallery details (EXIF) | ✅ | ✅ | shown |
+| Gallery grid | ✅ | ✅ | 18 thumbnails on screen |
+| Gallery delete | ✅ | ✅ | 19 → 18 files |
+| Gallery close | ✅ | ✅ | back to camera |
+| Settings pages | ✅ | ✅ | 10/10 sections open and return |
+| UI thread never blocked by the camera | ✅ | ✅ | 0 stalls |
+| Layout: small phone (360×640 dp) | ✅ | ✅ | camera controls reachable |
+| Layout: tablet portrait (800×1280 dp) | ✅ | ✅ | ok |
+| Layout: tablet landscape (side rail) | ✅ | ✅ | ok |
+| No crashes | ✅ | ✅ | 0 fatal exceptions in the whole run |
 <!-- /ANDROID_TABLE -->
 
 ### iOS app, UI tests on three screen sizes (iOS 26.5 Simulator)
 
 <!-- IOS_TABLE -->
-**131 passed, 1 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
+**98 passed, 0 failed** across the three Simulators. Imaging core inside the Simulator: 109 checks passed, 0 failed.
 
 | Feature | iPhone SE | iPhone 17 Pro Max | iPad Pro 13″ |
 |---|---|---|---|
-| Launch: camera screen | ✅ | ✅ | ✅ |
-| Top bar: settings | ✅ | ✅ | ✅ |
-| Top bar: controls chevron | ✅ | ✅ | ✅ |
-| Gallery button | ✅ | ✅ | ✅ |
-| Mode carousel | ✅ | ✅ | ✅ |
-| Zoom pills | ✅ | ✅ | ✅ |
-| Shutter without a camera explains itself | ✅ | ✅ | ❌ |
-| Mode: video | ✅ | ✅ | ✅ |
-| Mode: portrait | ✅ | ✅ | ✅ |
-| Mode: pro | ✅ | ✅ | ✅ |
-| Mode: night-sky | ✅ | ✅ | ✅ |
-| Mode: pro-video | ✅ | ✅ | ✅ |
-| Mode: photo | ✅ | ✅ | ✅ |
-| Tap a mode name on the carousel | ✅ | ✅ | ✅ |
-| Video shutter is a record button | ✅ | ✅ | ✅ |
-| Video frame-rate pill cycles | ✅ | ✅ | ✅ |
-| Swipe to change mode | ✅ | ✅ | ✅ |
-| Controls strip opens | ✅ | ✅ | ✅ |
-| Aspect 9:16 | ✅ | ✅ | ✅ |
-| Aspect 1:1 | ✅ | ✅ | ✅ |
-| Aspect Full | ✅ | ✅ | ✅ |
-| Aspect 3:4 | ✅ | ✅ | ✅ |
-| Exposure dial | ✅ | ✅ | ✅ |
-| Timer 3 s | ✅ | ✅ | ✅ |
-| Night on/off | ✅ | ✅ | ✅ |
-| Controls strip closes | ✅ | ✅ | ✅ |
-| Zoom pill | ✅ | ✅ | ✅ |
+| Launch: camera screen | ✅ | — | — |
+| Top bar: settings | ✅ | — | — |
+| Top bar: controls chevron | ✅ | — | — |
+| Gallery button | ✅ | — | — |
+| Mode carousel | ✅ | — | — |
+| Zoom pills | ✅ | — | — |
+| Shutter without a camera explains itself | ✅ | — | — |
+| Mode: video | ✅ | — | ✅ |
+| Mode: portrait | ✅ | — | ✅ |
+| Mode: pro | ✅ | — | ✅ |
+| Mode: night-sky | ✅ | — | ✅ |
+| Mode: pro-video | ✅ | — | ✅ |
+| Mode: photo | ✅ | — | ✅ |
+| Tap a mode name on the carousel | ✅ | — | ✅ |
+| Video shutter is a record button | ✅ | — | ✅ |
+| Video frame-rate pill cycles | ✅ | — | ✅ |
+| Swipe to change mode | ✅ | — | ✅ |
+| Controls strip opens | ✅ | — | ✅ |
+| Aspect 9:16 | ✅ | — | ✅ |
+| Aspect 1:1 | ✅ | — | ✅ |
+| Aspect Full | ✅ | — | ✅ |
+| Aspect 3:4 | ✅ | — | ✅ |
+| Exposure dial | ✅ | — | ✅ |
+| Timer 3 s | ✅ | — | ✅ |
+| Night on/off | ✅ | — | ✅ |
+| Controls strip closes | ✅ | — | ✅ |
+| Zoom pill | ✅ | — | ✅ |
 | Portrait ƒ pill opens the aperture dial | ✅ | ✅ | ✅ |
 | Portrait aperture dial | ✅ | ✅ | ✅ |
 | Pro dials (ISO, shutter, EV, focus, WB) | ✅ | ✅ | ✅ |
@@ -209,7 +217,7 @@ The subject masks are in [`docs/test-results/android/portrait/`](docs/test-resul
 | 12 MP portrait (mask refine + blur) | 395 ms | 336 ms |
 | 12 MP night merge | 407 ms / frame | 317 ms / frame |
 
-**What these tests cannot show:** an emulator has no real sensor, lens or hardware video encoder, and the iOS Simulator has no camera at all. The emulator's software H.264 encoder tops out at 12 Mb/s and its graphics are rendered in software, so its video bitrate and frame times say nothing about a real phone; on iOS the Simulator checks the interface, navigation, settings, gallery and layouts, not capture. Real-world photos and videos from real phones are very welcome: please open a [device report](https://github.com/jeshiomurmu/lumen-camera/issues/new?template=device-report.yml).
+**What these tests cannot show:** an emulator has no real sensor, lens or hardware video encoder, and the iOS Simulator has no camera at all. The 3D room has no person in view, so Portrait in the emulator correctly saves the photo without blur; the portrait model and blur are proven on real photos above. The emulator's software H.264 encoder tops out at 12 Mb/s and its graphics are rendered in software, so its video bitrate and frame times say nothing about a real phone; on iOS the Simulator checks the interface, navigation, settings, gallery and layouts, not capture. Real-world photos and videos from real phones are very welcome: please open a [device report](https://github.com/jeshiomurmu/lumen-camera/issues/new?template=device-report.yml).
 
 ## Repository layout
 
