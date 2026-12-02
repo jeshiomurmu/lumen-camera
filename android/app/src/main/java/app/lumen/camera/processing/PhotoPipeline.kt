@@ -95,6 +95,114 @@ class PhotoPipeline(
         return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
     }
 
+    // ---- Portrait ------------------------------------------------------------------------------
+    /**
+     * Portrait: an instant ISP photo, then (in the background) the subject is found by the
+     * segmentation model and the background is blurred like a wide-aperture lens.
+     * [aperture] is the simulated f-number (1.4 = strongest blur, 16 = almost none).
+     */
+    suspend fun portrait(bg: CoroutineScope, orientationDeg: Int, quality: Int, cropLongOverShort: Float?, aperture: Float): Deferred<Output> {
+        val shot = engine.captureJpeg(orientationDeg, quality)
+        val buf = shot.image.planes[0].buffer
+        val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
+        shot.image.close()
+        return bg.async(Dispatchers.Default) {
+            val opts = android.graphics.BitmapFactory.Options().apply { inMutable = true; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            var bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: error("decode failed")
+            // upright first: the model expects people standing up
+            val deg = androidx.exifinterface.media.ExifInterface(java.io.ByteArrayInputStream(bytes)).rotationDegrees
+            if (deg != 0) {
+                val m = android.graphics.Matrix().apply { postRotate(deg.toFloat()) }
+                val r = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+                if (r !== bmp) { bmp.recycle(); bmp = r }
+            }
+            if (cropLongOverShort != null) {
+                val c = centerCrop(bmp, cropLongOverShort)
+                if (c !== bmp) { bmp.recycle(); bmp = c }
+            }
+            if (!bmp.isMutable) bmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
+            var note = "Portrait"
+            if (ai.hasSegmenter()) {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val mask = ai.segment(bmp)
+                val t1 = android.os.SystemClock.elapsedRealtime()
+                val radius = maxOf(bmp.width, bmp.height) * 0.042f / aperture.coerceIn(1f, 16f)
+                val cov = NativeCore.portrait(bmp, mask, AiEngine.SEG_SIZE, AiEngine.SEG_SIZE, radius)
+                val t2 = android.os.SystemClock.elapsedRealtime()
+                android.util.Log.i("LumenPerf", "portrait ${bmp.width}x${bmp.height} f/$aperture segment=${t1 - t0}ms blur=${t2 - t1}ms coverage=%.3f".format(cov))
+                note = if (cov < 0.005f) "Portrait: no person or pet found, saved without blur" else ""
+            } else note = "Portrait model missing: saved without blur"
+            val name = MediaSaver.timestampName("PORTRAIT")
+            val uri = withContext(Dispatchers.IO) {
+                MediaSaver.saveUprightWithExif(context, bmp, name, quality, bytes, "Lumen Camera Portrait f/%.1f".format(aperture))
+            }
+            val thumb = thumbnail(bmp, 0)
+            bmp.recycle()
+            Output(uri, thumb, note)
+        }
+    }
+
+    // ---- Astro without RAW ---------------------------------------------------------------------
+    /**
+     * Night sky on phones without RAW (tripod): many ISP frames are captured in small bursts
+     * (so memory stays flat) and averaged by the YUV merger, which also follows any slow drift.
+     * Manual exposure is used where the camera allows it, otherwise the brightest auto exposure.
+     */
+    suspend fun astroYuv(
+        settings: AppSettings,
+        orientationDeg: Int,
+        cropLongOverShort: Float?,
+        onProgress: (AstroProgress) -> Unit,
+        cancelled: () -> Boolean,
+    ): Output {
+        val caps = engine.caps ?: error("no camera")
+        val total = settings.astroFrames.coerceIn(4, 200)
+        val manual = caps.manualSensor && caps.exposureRange != null && caps.isoRange != null
+        val exp = if (manual) min((settings.astroExposureS * 1e9).toLong(), caps.exposureRange!!.upper) else null
+        val iso = if (manual) settings.astroIso.coerceIn(caps.isoRange!!.lower, caps.isoRange!!.upper) else null
+        val stepEv = caps.aeCompStep.toFloat().takeIf { it > 0f } ?: (1f / 3f)
+        val ev = (2f / stepEv).roundToInt().coerceIn(caps.aeCompRange.lower, caps.aeCompRange.upper)
+        var handle = 0L
+        var w = 0
+        var h = 0
+        var first: CaptureResult? = null
+        var done = 0
+        try {
+            while (done < total && !cancelled()) {
+                val n = minOf(2, total - done)   // merging holds the frame; the YUV stream keeps 3
+                engine.captureYuvBurst(n, exp, iso, ev) { shot ->
+                    val img = shot.image
+                    val p = img.planes
+                    if (handle == 0L) {
+                        w = img.width; h = img.height; first = shot.result
+                        handle = NativeCore.yuvMergeCreate(w, h, 1.6f)
+                    }
+                    if (handle != 0L) {
+                        NativeCore.yuvMergeAdd(handle, p[0].buffer, p[1].buffer, p[2].buffer, p[0].rowStride, p[1].rowStride, p[1].pixelStride)
+                    }
+                    img.close()
+                    done++
+                    onProgress(AstroProgress(done, total, "Frame $done of $total · keep the phone still", null))
+                }
+            }
+            if (handle == 0L) return Output(null, null, "No frames captured")
+            onProgress(AstroProgress(done, total, "Saving", null))
+            return withContext(Dispatchers.Default) {
+                val bmp = Bitmap.createBitmap(w and 1.inv(), h and 1.inv(), Bitmap.Config.ARGB_8888)
+                NativeCore.yuvMergeRender(handle, bmp) ?: error("merge failed")
+                val out = cropLongOverShort?.let { centerCrop(bmp, it) } ?: bmp
+                val m = meta(caps, first, orientationDeg)
+                val uri = MediaSaver.saveBitmap(context, out, MediaSaver.timestampName("ASTRO"), settings.jpegQuality, exif(m, orientationDeg))
+                val thumb = thumbnail(out, orientationDeg)
+                if (out !== bmp) out.recycle()
+                bmp.recycle()
+                Output(uri, thumb, "Night sky · $done frames")
+            }
+        } finally {
+            if (handle != 0L) NativeCore.yuvMergeDestroy(handle)
+        }
+    }
+
     // ---- device ISP ----------------------------------------------------------------------
     /**
      * Fast path: one JPEG from the phone's own ISP (its colour, noise reduction and detail).

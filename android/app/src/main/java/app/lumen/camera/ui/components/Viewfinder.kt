@@ -1,13 +1,18 @@
 package app.lumen.camera.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.util.Size
+import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,65 +35,97 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as GSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.lumen.camera.ui.FocusState
+import app.lumen.camera.ui.theme.Inter
 import app.lumen.camera.ui.theme.LumenColors
+import app.lumen.camera.ui.theme.LumenType
 import app.lumen.camera.util.FrameAnalysis
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Soft drop shadow that keeps white type readable over any scene without a dark backing. */
 val OverlayShadow = Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0.5f), 10f)
 
 fun overlayStyle(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Color.White) =
-    TextStyle(color = color, fontSize = size, fontWeight = weight, shadow = OverlayShadow)
+    TextStyle(fontFamily = Inter, color = color, fontSize = size, fontWeight = weight, shadow = OverlayShadow)
+
+/** Lets the screen grab a tiny frame of the live preview (for blur/flip transitions). */
+class ViewfinderController {
+    internal var view: TextureView? = null
+
+    /** A small (about 48 px wide) copy of what the viewfinder shows; scaled up it looks blurred. */
+    fun snapshot(width: Int = 48): Bitmap? = view?.let { tv ->
+        if (!tv.isAvailable || tv.width == 0) null
+        else try {
+            tv.getBitmap(width, (width * tv.height.toFloat() / tv.width).toInt().coerceAtLeast(8))
+        } catch (_: Exception) { null }
+    }
+}
 
 /**
- * Camera preview. The stream is centre-cropped to fill this composable (so 1:1 and Full
- * framings show exactly what is saved). One gesture handler does tap-to-focus, pinch-zoom
- * and horizontal swipes between modes.
+ * Camera preview. The stream is rotated for the display and centre-cropped to fill this
+ * composable (so 1:1 and Full framings show exactly what is saved). One gesture handler:
+ * tap = focus/meter, long press = AE/AF lock, vertical drag after a tap = exposure,
+ * pinch = zoom, horizontal swipe = change mode.
  */
 @Composable
 fun Viewfinder(
     previewSize: Size,
+    sensorOrientation: Int,
+    displayRotation: Int,
+    controller: ViewfinderController,
     modifier: Modifier,
     onSurface: (SurfaceTexture?) -> Unit,
-    onTap: (Float, Float) -> Unit,
+    onTap: (nx: Float, ny: Float, vx: Float, vy: Float) -> Unit,
+    onLongPress: (nx: Float, ny: Float, vx: Float, vy: Float) -> Unit,
+    onExposureDrag: (dyFraction: Float) -> Unit,
+    onExposureDragEnd: () -> Unit,
     onPinch: (Float) -> Unit,
     onSwipe: (Int) -> Unit,
-    onAnalysisFrame: (android.graphics.Bitmap) -> Unit,
+    onAnalysisFrame: (Bitmap) -> Unit,
     analysisEnabled: Boolean,
+    focusActive: () -> Boolean,
 ) {
     var view by remember { mutableStateOf<TextureView?>(null) }
-    var focusPoint by remember { mutableStateOf<Offset?>(null) }
-    val currentPreview by rememberUpdatedState(previewSize)
+    val geo = Geo(previewSize, sensorOrientation, displayRotation)
+    val currentGeo by rememberUpdatedState(geo)
     val currentOnSurface by rememberUpdatedState(onSurface)
     val tap by rememberUpdatedState(onTap)
+    val longPress by rememberUpdatedState(onLongPress)
+    val expDrag by rememberUpdatedState(onExposureDrag)
+    val expEnd by rememberUpdatedState(onExposureDragEnd)
     val pinch by rememberUpdatedState(onPinch)
     val swipe by rememberUpdatedState(onSwipe)
+    val focusOn by rememberUpdatedState(focusActive)
     Box(modifier) {
         AndroidView(
             factory = { ctx ->
                 TextureView(ctx).apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                            centerCrop(this@apply, currentPreview, w, h)
+                            applyTransform(this@apply, currentGeo, w, h)
                             currentOnSurface(st)
                         }
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
-                            centerCrop(this@apply, currentPreview, w, h)
+                            applyTransform(this@apply, currentGeo, w, h)
                         }
                         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                             currentOnSurface(null)
@@ -96,16 +134,49 @@ fun Viewfinder(
                         override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
                     }
                     view = this
+                    controller.view = this
                 }
             },
-            update = { tv -> centerCrop(tv, previewSize, tv.width, tv.height) },
+            update = { tv -> applyTransform(tv, geo, tv.width, tv.height) },
             modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                 val swipeMin = 64.dp.toPx()
+                val slop = 10.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var pan = Offset.Zero
                     var multi = false
-                    while (true) {
+                    var exposure = false
+                    var long = false
+                    // a long press is a finger that stays put for half a second
+                    try {
+                        withTimeout(500) {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val pressed = ev.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) break
+                                if (pressed.size >= 2) { multi = true; break }
+                                pan += ev.changes.first().positionChange()
+                                if (pan.getDistance() > slop) break
+                            }
+                        }
+                    } catch (_: PointerEventTimeoutCancellationException) {
+                        long = true
+                    }
+                    val w = size.width.toFloat()
+                    val h = size.height.toFloat()
+                    if (long) {
+                        val p = down.position
+                        val (nx, ny) = toSensorUpright(p.x, p.y, w, h, currentGeo)
+                        longPress(nx, ny, p.x / w, p.y / h)
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.changes.none { it.pressed }) break
+                        }
+                        return@awaitEachGesture
+                    }
+                    // the finger may already be up (a quick tap)
+                    var up = !down.pressed || currentEvent.changes.none { it.pressed }
+                    while (!up) {
                         val ev = awaitPointerEvent()
                         val pressed = ev.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
@@ -113,38 +184,28 @@ fun Viewfinder(
                             multi = true
                             val z = ev.calculateZoom()
                             if (z != 1f) pinch(z)
-                        } else {
-                            pan += ev.changes.first().positionChange()
+                        } else if (!multi) {
+                            val d = ev.changes.first().positionChange()
+                            pan += d
+                            // a vertical drag while the focus square is up = exposure (sun slider)
+                            if (!exposure && focusOn() && abs(pan.y) > slop && abs(pan.y) > abs(pan.x)) exposure = true
+                            if (exposure) expDrag(-d.y / h)
                         }
                         ev.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
                     }
-                    if (!multi) {
-                        when {
-                            abs(pan.x) > swipeMin && abs(pan.x) > 2 * abs(pan.y) -> swipe(if (pan.x < 0) 1 else -1)
-                            pan.getDistance() < 24.dp.toPx() -> {
-                                val p = down.position
-                                focusPoint = p
-                                val (nx, ny) = toBuffer(p.x, p.y, size.width.toFloat(), size.height.toFloat(), currentPreview)
-                                tap(nx, ny)
-                            }
+                    if (exposure) { expEnd(); return@awaitEachGesture }
+                    if (multi) return@awaitEachGesture
+                    when {
+                        abs(pan.x) > swipeMin && abs(pan.x) > 2 * abs(pan.y) -> swipe(if (pan.x < 0) 1 else -1)
+                        pan.getDistance() < 24.dp.toPx() -> {
+                            val p = down.position
+                            val (nx, ny) = toSensorUpright(p.x, p.y, w, h, currentGeo)
+                            tap(nx, ny, p.x / w, p.y / h)
                         }
                     }
                 }
             },
         )
-        focusPoint?.let { p ->
-            val anim = remember(p) { Animatable(1.4f) }
-            LaunchedEffect(p) {
-                anim.animateTo(1f, tween(180))
-                delay(1100)
-                focusPoint = null
-            }
-            Canvas(Modifier.fillMaxSize()) {
-                val r = 34.dp.toPx() * anim.value
-                drawCircle(Color.Black.copy(alpha = 0.35f), radius = r, center = p + Offset(0f, 1.5f), style = Stroke(3.dp.toPx()))
-                drawCircle(Color.White, radius = r, center = p, style = Stroke(1.5.dp.toPx()))
-            }
-        }
     }
     LaunchedEffect(analysisEnabled, view) {
         while (analysisEnabled) {
@@ -158,27 +219,110 @@ fun Viewfinder(
     }
 }
 
-/** Portrait content size of the preview buffer (the sensor stream is landscape). */
-private fun content(preview: Size) = preview.height.toFloat() to preview.width.toFloat()
+/** Preview geometry: buffer size, sensor orientation, display rotation (degrees). */
+private data class Geo(val preview: Size, val sensorOrientation: Int, val displayRotation: Int)
 
-/** Scale the TextureView content so it covers the view without distortion (centre crop). */
-private fun centerCrop(tv: TextureView, preview: Size, viewW: Int, viewH: Int) {
-    if (viewW == 0 || viewH == 0) return
-    val (cw, ch) = content(preview)
-    val s = maxOf(viewW / cw, viewH / ch)
-    val m = Matrix()
-    // TextureView stretches the content to the view; undo that, then scale uniformly
-    m.setScale(cw * s / viewW, ch * s / viewH, viewW / 2f, viewH / 2f)
-    tv.setTransform(m)
+/**
+ * TextureView shows the buffer rotated for the display's natural orientation and stretched to
+ * the view. Undo the stretch, rotate for the current display rotation, then scale uniformly to
+ * cover the view (centre crop).
+ */
+private fun matrixFor(g: Geo, vw: Float, vh: Float): Matrix {
+    val natPortrait = g.sensorOrientation % 180 == 90
+    val aw = if (natPortrait) g.preview.height.toFloat() else g.preview.width.toFloat()
+    val ah = if (natPortrait) g.preview.width.toFloat() else g.preview.height.toFloat()
+    val r = g.displayRotation
+    val bw = if (r % 180 == 90) ah else aw
+    val bh = if (r % 180 == 90) aw else ah
+    val s = maxOf(vw / bw, vh / bh)
+    val cx = vw / 2f
+    val cy = vh / 2f
+    return Matrix().apply {
+        setScale(aw / vw, ah / vh, cx, cy)
+        if (r != 0) postRotate(-r.toFloat(), cx, cy)
+        postScale(s, s, cx, cy)
+    }
 }
 
-/** View point -> normalised position in the full preview frame (for metering regions). */
-private fun toBuffer(x: Float, y: Float, viewW: Float, viewH: Float, preview: Size): Pair<Float, Float> {
-    val (cw, ch) = content(preview)
-    val s = maxOf(viewW / cw, viewH / ch)
-    val nx = 0.5f + (x - viewW / 2f) / (cw * s)
-    val ny = 0.5f + (y - viewH / 2f) / (ch * s)
-    return nx.coerceIn(0f, 1f) to ny.coerceIn(0f, 1f)
+private fun applyTransform(tv: TextureView, g: Geo, viewW: Int, viewH: Int) {
+    if (viewW == 0 || viewH == 0) return
+    tv.setTransform(matrixFor(g, viewW.toFloat(), viewH.toFloat()))
+}
+
+/** View point -> normalised point in the natural-orientation upright frame (for metering). */
+private fun toSensorUpright(x: Float, y: Float, vw: Float, vh: Float, g: Geo): Pair<Float, Float> {
+    val inv = Matrix()
+    matrixFor(g, vw, vh).invert(inv)
+    val p = floatArrayOf(x, y)
+    inv.mapPoints(p)
+    return (p[0] / vw).coerceIn(0f, 1f) to (p[1] / vh).coerceIn(0f, 1f)
+}
+
+fun displayRotationDegrees(rotation: Int): Int = when (rotation) {
+    Surface.ROTATION_90 -> 90
+    Surface.ROTATION_180 -> 180
+    Surface.ROTATION_270 -> 270
+    else -> 0
+}
+
+/**
+ * Focus square with the exposure "sun" slider beside it. Shrinks in on tap, dims after a
+ * moment, stays solid with an "AE/AF LOCK" label when locked.
+ */
+@Composable
+fun FocusIndicator(focus: FocusState?, evFraction: Float, modifier: Modifier) {
+    if (focus == null) return
+    val scale = remember(focus.epoch) { Animatable(1.5f) }
+    var dim by remember(focus.epoch) { mutableStateOf(false) }
+    LaunchedEffect(focus.epoch) {
+        scale.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f))
+        delay(1800)
+        dim = true
+    }
+    val alpha by animateFloatAsState(if (dim && !focus.locked) 0.55f else 1f, tween(400), label = "focusDim")
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
+            val c = Offset(focus.vx * size.width, focus.vy * size.height)
+            val half = 38.dp.toPx() * scale.value
+            val stroke = 1.5.dp.toPx()
+            val col = LumenColors.Accent
+            drawRect(Color.Black.copy(alpha = 0.25f), Offset(c.x - half, c.y - half + 1f), GSize(half * 2, half * 2), style = Stroke(stroke * 2))
+            drawRect(col, Offset(c.x - half, c.y - half), GSize(half * 2, half * 2), style = Stroke(stroke))
+            val t = 5.dp.toPx()
+            drawLine(col, Offset(c.x, c.y - half), Offset(c.x, c.y - half + t), stroke)
+            drawLine(col, Offset(c.x, c.y + half), Offset(c.x, c.y + half - t), stroke)
+            drawLine(col, Offset(c.x - half, c.y), Offset(c.x - half + t, c.y), stroke)
+            drawLine(col, Offset(c.x + half, c.y), Offset(c.x + half - t, c.y), stroke)
+            // exposure slider beside the square (left side when too close to the edge)
+            val sx = if (c.x + half + 26.dp.toPx() < size.width) c.x + half + 16.dp.toPx() else c.x - half - 16.dp.toPx()
+            val len = half * 2.4f
+            val top = c.y - len / 2
+            val handleY = c.y - evFraction.coerceIn(-1f, 1f) * len / 2
+            val gap = 10.dp.toPx()
+            if (handleY - gap > top) drawLine(col, Offset(sx, top), Offset(sx, handleY - gap), stroke)
+            if (handleY + gap < top + len) drawLine(col, Offset(sx, handleY + gap), Offset(sx, top + len), stroke)
+            drawCircle(col, 4.dp.toPx(), Offset(sx, handleY))
+            val r0 = 6.dp.toPx()
+            val r1 = 8.dp.toPx()
+            for (k in 0 until 8) {
+                val a = Math.toRadians(k * 45.0)
+                drawLine(
+                    col,
+                    Offset(sx + (r0 * cos(a)).toFloat(), handleY + (r0 * sin(a)).toFloat()),
+                    Offset(sx + (r1 * cos(a)).toFloat(), handleY + (r1 * sin(a)).toFloat()),
+                    stroke, cap = StrokeCap.Round,
+                )
+            }
+        }
+        if (focus.locked) {
+            Text(
+                "AE/AF LOCK", style = LumenType.ControlSmall.copy(color = Color.Black),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                    .background(LumenColors.Accent, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
 }
 
 /** Grid, level, frame guides, histogram, peaking/zebra/false-colour over the viewfinder. */
@@ -195,27 +339,20 @@ fun ViewfinderOverlays(
     landscape: Boolean = false,
 ) {
     Box(modifier) {
-        analysis?.falseColor?.let {
-            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        }
-        analysis?.peaking?.let {
-            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        }
-        analysis?.zebras?.let {
-            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        }
+        analysis?.falseColor?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        analysis?.peaking?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        analysis?.zebras?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (grid || frameGuide > 0f || safeArea in 1..99) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
                 if (grid) {
-                    val c = Color.White.copy(alpha = 0.4f)
+                    val c = Color.White.copy(alpha = 0.35f)
                     for (i in 1..2) {
                         drawLine(c, Offset(w * i / 3, 0f), Offset(w * i / 3, h), 1f)
                         drawLine(c, Offset(0f, h * i / 3), Offset(w, h * i / 3), 1f)
                     }
                 }
-                // frame guide (e.g. 2.39:1) for the way the phone is held, outside darkened
                 if (frameGuide > 0f) {
                     val vfLong = if (landscape) h else w
                     val vfShort = if (landscape) w else h
@@ -268,10 +405,8 @@ fun RecordOverlay(timecode: String?, audio: FloatArray?, modifier: Modifier) {
     Box(modifier) {
         if (audio != null) AudioMeters(audio, Modifier.align(Alignment.CenterStart).padding(8.dp).size(14.dp, 110.dp))
         if (timecode != null) {
-            Text(
-                timecode, style = overlayStyle(14.sp, FontWeight.SemiBold).copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
-            )
+            Text(timecode, style = overlayStyle(14.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
         }
     }
 }
@@ -327,7 +462,7 @@ fun InfoText(text: String, modifier: Modifier, color: Color = Color.White) {
 
 private val HALO = listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1.5f, 1f to 1.5f, -1f to 1.5f)
 
-/** Shadowed icon: a soft dark copy under the white glyph, so it reads on bright skies. */
+/** Shadowed icon: dark outline copies under the white glyph, so it reads on bright skies. */
 @Composable
 fun ShadowIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -335,13 +470,13 @@ fun ShadowIcon(
     tint: Color,
     modifier: Modifier = Modifier,
     rotation: () -> Float = { 0f },
+    size: Dp = 24.dp,
 ) {
     Box(modifier.graphicsLayer { rotationZ = rotation() }, contentAlignment = Alignment.Center) {
-        // dark outline from shifted copies (no blur pass: cheap on any GPU), reads on white sky
         for ((dx, dy) in HALO) {
             androidx.compose.material3.Icon(icon, null, tint = Color.Black.copy(alpha = 0.28f),
-                modifier = Modifier.size(24.dp).graphicsLayer { translationX = dx.dp.toPx(); translationY = dy.dp.toPx() })
+                modifier = Modifier.size(size).graphicsLayer { translationX = dx.dp.toPx(); translationY = dy.dp.toPx() })
         }
-        androidx.compose.material3.Icon(icon, desc, tint = tint, modifier = Modifier.size(24.dp))
+        androidx.compose.material3.Icon(icon, desc, tint = tint, modifier = Modifier.size(size))
     }
 }

@@ -407,6 +407,10 @@ class CameraEngine(context: Context) {
             if (k.afModes.contains(cont)) b.set(CaptureRequest.CONTROL_AF_MODE, cont)
         }
 
+        // ---- colour effect (Look)
+        if (c.effect != 0 && k.effects.contains(c.effect)) b.set(CaptureRequest.CONTROL_EFFECT_MODE, c.effect)
+        else if (k.effects.contains(CameraMetadata.CONTROL_EFFECT_MODE_OFF)) b.set(CaptureRequest.CONTROL_EFFECT_MODE, CameraMetadata.CONTROL_EFFECT_MODE_OFF)
+
         // ---- white balance
         if (c.wbKelvin != null) {
             val cctR = k.cctRange
@@ -683,7 +687,8 @@ class CameraEngine(context: Context) {
         val k = caps ?: error("camera closed")
         val images = Channel<Image>(Channel.UNLIMITED)
         val results = ConcurrentHashMap<Long, TotalCaptureResult>()
-        r.setOnImageAvailableListener({ rd -> rd.acquireNextImage()?.let { images.trySend(it) } }, imgHandler)
+        // never acquire past maxImages (a slow consumer would otherwise crash the handler)
+        r.setOnImageAvailableListener({ rd -> try { rd.acquireNextImage()?.let { images.trySend(it) } } catch (_: IllegalStateException) {} }, imgHandler)
         val manual = exposureNs != null && iso != null && k.manualSensor
         if (!manual) {
             // settle AE at the requested compensation, then lock it for the burst

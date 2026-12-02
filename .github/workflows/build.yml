@@ -27,8 +27,7 @@ jobs:
         with:
           path: models
           key: lumen-models-${{ hashFiles('tools/export_models.py') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - if: steps.cache.outputs.cache-hit != 'true'
@@ -37,6 +36,17 @@ jobs:
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.0 torchvision==0.22.0
           pip install onnx onnxruntime numpy coremltools==9.0
           python tools/export_models.py --coreml --out models
+      - name: Portrait check on real photos (model + C++ core)
+        run: |
+          pip install -q onnxruntime numpy pillow
+          g++ -O2 -shared -fPIC -std=c++17 -Icore/include core/src/*.cpp -o liblumen.so -lpthread
+          mkdir -p portrait-check
+          python tools/portrait_check.py models/lumen_portrait_seg.onnx ./liblumen.so portrait-check | tee portrait-check/summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portrait-check
+          path: portrait-check
       - uses: actions/upload-artifact@v4
         with:
           name: models

@@ -92,6 +92,8 @@ class CameraCaps(
     val nrModes: IntArray = get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES) ?: IntArray(0)
     val edgeModes: IntArray = get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
     val flash: Boolean = get(CameraCharacteristics.FLASH_INFO_AVAILABLE) ?: false
+    /** Colour effects the ISP applies live (preview and photo): mono, sepia, ... */
+    val effects: IntArray = get(CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS) ?: intArrayOf(0)
     val maxAfRegions: Int = get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
     val maxAeRegions: Int = get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
     val fpsRanges: Array<Range<Int>> = get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: emptyArray()

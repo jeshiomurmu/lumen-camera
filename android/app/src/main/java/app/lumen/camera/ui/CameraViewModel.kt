@@ -33,6 +33,7 @@ import app.lumen.camera.storage.MediaSaver
 import app.lumen.camera.util.DeviceOrientation
 import app.lumen.camera.util.FrameAnalysis
 import app.lumen.camera.util.GyroLogger
+import app.lumen.camera.storage.MediaLibrary
 import app.lumen.camera.util.ThermalMonitor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -115,9 +116,23 @@ data class UiState(
     val shutterTick: Int = 0,
     val showAspectPicker: Boolean = false,
     val gyroRecording: Boolean = false,
+    /** Increments whenever a new camera session is running (ends freeze-frame transitions). */
+    val sessionEpoch: Int = 0,
+    val controlsOpen: Boolean = false,
+    val quick: QuickControl? = null,
+    val focus: FocusState? = null,
 )
 
-enum class Sheet { NONE, SETTINGS, HARDWARE, MORE, PRESETS }
+enum class Sheet { NONE, SETTINGS, HARDWARE, MORE, PRESETS, GALLERY }
+
+/** Quick controls in the control strip (opened with the chevron). */
+enum class QuickControl { FLASH, NIGHT, ASPECT, TIMER, EXPOSURE, LOOK, APERTURE, FORMAT }
+
+/**
+ * Tap-to-focus state for the on-screen indicator. [vx]/[vy] are 0..1 in the viewfinder;
+ * [locked] = AE/AF lock (long press); [epoch] changes on every new tap.
+ */
+data class FocusState(val vx: Float, val vy: Float, val locked: Boolean, val epoch: Int)
 
 class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
@@ -155,6 +170,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         (maxOf(w, h).toFloat() / minOf(w, h)).coerceIn(1.6f, 2.6f)
     }
 
+    val appVersion: String = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
+    } catch (_: Exception) { "?" }
+
     fun aspect(): Aspect = Aspect.of(_settings.value.aspect)
     /** Centre-crop ratio for the saved photo (null = keep the stream as is). */
     private fun cropFor(a: Aspect): Float? = when (a) {
@@ -190,6 +209,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             val main = cams.firstOrNull { it.facing == CameraCharacteristics.LENS_FACING_BACK && !it.hidden && it.physicalOf == null }
                 ?: cams.firstOrNull()
             _ui.update { it.copy(ready = true, cameras = cams, current = main, presets = store.presets()) }
+            refreshLastCapture()
             main?.let { selectCameraInternal(it) }
             orientation.start()
             thermal.start()
@@ -244,6 +264,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         bg.cancel()
+        shutterSound.release()
         engine.release()
         camExec.shutdown()
         ai.close()
@@ -301,6 +322,29 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(zoomFactor = z * (if (c.isLogical) 1f else camFactor)) }
     }
 
+    /** Continuous zoom (zoom dial): factor relative to the main lens, within the current camera. */
+    fun setZoomFactor(f: Float) {
+        val s = _ui.value
+        val c = s.current ?: return
+        val base = if (c.isLogical) 1f else s.zoomStops.firstOrNull { it.cameraId == c.id && it.ratio == 1f }?.factor ?: 1f
+        val zr = c.zoomRange
+        val minZ = zr?.lower ?: 1f
+        val maxZ = zr?.upper ?: c.maxDigitalZoom
+        val ratio = (f / base).coerceIn(minZ, maxZ)
+        if (abs(ratio - s.controls.zoomRatio) < 0.005f) return
+        setControls(s.controls.copy(zoomRatio = ratio))
+        _ui.update { it.copy(zoomFactor = ratio * base) }
+    }
+
+    /** Zoom range the dial can reach on the current camera, as factors of the main lens. */
+    fun zoomFactorRange(): ClosedFloatingPointRange<Float> {
+        val s = _ui.value
+        val c = s.current ?: return 1f..1f
+        val base = if (c.isLogical) 1f else s.zoomStops.firstOrNull { it.cameraId == c.id && it.ratio == 1f }?.factor ?: 1f
+        val zr = c.zoomRange
+        return ((zr?.lower ?: 1f) * base)..((zr?.upper ?: c.maxDigitalZoom) * base)
+    }
+
     fun flipCamera() {
         val s = _ui.value
         val wantFront = s.current?.facing != CameraCharacteristics.LENS_FACING_FRONT
@@ -312,17 +356,35 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectCamera(c: CameraCaps) = selectCameraInternal(c)
 
+    /** True when there is a camera on the other side to switch to. */
+    fun canFlip(): Boolean {
+        val s = _ui.value
+        val front = s.current?.facing == CameraCharacteristics.LENS_FACING_FRONT
+        return s.cameras.any { (it.facing == CameraCharacteristics.LENS_FACING_FRONT) != front && !it.hidden && it.physicalOf == null }
+    }
+
+    /** Gallery button shows the newest capture (also after deleting in the gallery). */
+    fun refreshLastCapture() {
+        viewModelScope.launch {
+            val (uri, thumb) = withContext(Dispatchers.IO) {
+                val item = MediaLibrary.list(ctx).firstOrNull()
+                item?.uri to item?.let { MediaLibrary.thumbnail(ctx, it, 256) }
+            }
+            _ui.update { it.copy(lastUri = uri, thumbnail = thumb) }
+        }
+    }
+
     // ---- modes -------------------------------------------------------------------------------
     fun setMode(m: Mode) {
         if (_ui.value.recording || _ui.value.busy) return
-        if (m == Mode.PORTRAIT && _ui.value.current?.extensions?.contains(2) != true) {
-            toast("Portrait uses the phone's Bokeh extension, which this camera does not offer")
-        }
+        if (m == _ui.value.mode && _ui.value.extension == null) return
         _ui.update {
             it.copy(
                 mode = m,
                 proParam = null,
-                extension = if (m == Mode.PORTRAIT) 2 else null,
+                quick = null,
+                focus = null,
+                extension = null,
                 night = if (m != Mode.PHOTO) false else it.night,
                 controls = if (m.isPro) it.controls else it.controls.copy(
                     iso = null, shutterNs = null, focusDiopters = null, wbKelvin = null, evSteps = 0,
@@ -366,6 +428,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val gyro by lazy { GyroLogger(ctx) }
 
     private fun request(c: Controls) = c.copy(
+        effect = _settings.value.look,
         noiseReductionMode = _settings.value.ispNoiseReduction.takeIf { it >= 0 },
         edgeMode = _settings.value.ispSharpening.takeIf { it >= 0 },
         ois = c.ois && !gyroActive,
@@ -375,9 +438,89 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectProParam(p: ProParam?) = _ui.update { it.copy(proParam = if (it.proParam == p) null else p) }
 
-    fun tapFocus(nx: Float, ny: Float) {
+    private var focusJob: Job? = null
+
+    /**
+     * Tap: focus and meter at the point. [vx]/[vy] place the on-screen square (0..1 of the
+     * viewfinder). The point is held for a while, then the camera returns to continuous
+     * focus unless it was locked with a long press.
+     */
+    fun tapFocus(nx: Float, ny: Float, vx: Float, vy: Float) {
+        val epoch = (_ui.value.focus?.epoch ?: 0) + 1
+        if (_ui.value.controls.aeLock) setControls(_ui.value.controls.copy(aeLock = false))
+        _ui.update { it.copy(focus = FocusState(vx, vy, false, epoch)) }
         viewModelScope.launch(cam) { engine.focusAt(nx, ny) }
+        focusJob?.cancel()
+        focusJob = viewModelScope.launch {
+            delay(6000)
+            if (_ui.value.focus?.epoch == epoch && _ui.value.focus?.locked == false) clearFocus()
+        }
     }
+
+    /** Long press: AE/AF lock at the point until the next tap. */
+    fun lockFocus(nx: Float, ny: Float, vx: Float, vy: Float) {
+        focusJob?.cancel()
+        val epoch = (_ui.value.focus?.epoch ?: 0) + 1
+        _ui.update { it.copy(focus = FocusState(vx, vy, true, epoch)) }
+        viewModelScope.launch(cam) {
+            engine.focusAt(nx, ny)
+            delay(400)   // let AE settle on the point, then hold it
+        }
+        viewModelScope.launch { delay(450); setControls(_ui.value.controls.copy(aeLock = true)) }
+    }
+
+    fun clearFocus() {
+        focusJob?.cancel()
+        _ui.update { it.copy(focus = null) }
+        setControls(_ui.value.controls.copy(aeLock = false))
+        viewModelScope.launch(cam) { engine.resetFocus() }
+    }
+
+    /** Exposure bias in AE compensation steps (the sun slider and the ± control). */
+    fun setExposureSteps(steps: Int) {
+        val c = _ui.value.current ?: return
+        val v = steps.coerceIn(c.aeCompRange.lower, c.aeCompRange.upper)
+        if (v != _ui.value.controls.evSteps) setControls(_ui.value.controls.copy(evSteps = v))
+    }
+
+    fun toggleControls() = _ui.update { it.copy(controlsOpen = !it.controlsOpen, quick = null, showAspectPicker = false) }
+    fun selectQuick(q: QuickControl?) = _ui.update { it.copy(quick = if (it.quick == q) null else q) }
+
+    fun setAperture(f: Float) = updateSettings { it.copy(portraitAperture = f.coerceIn(1.4f, 16f)) }
+
+    /** Video quick toggles (top bar): next resolution / next frame rate for the current camera. */
+    fun cycleVideoResolution() {
+        val modes = _ui.value.videoModes.filter { !it.highSpeed }
+        val sel = _ui.value.selectedVideo ?: return
+        val sizes = modes.map { it.size }.distinct().sortedByDescending { it.width.toLong() * it.height }
+        if (sizes.size < 2) return
+        val next = sizes[(sizes.indexOf(sel.size) + 1) % sizes.size]
+        val m = modes.filter { it.size == next }.minByOrNull { abs(it.fps - sel.fps) } ?: return
+        updateSettings { it.copy(videoModeKey = keyOf(m)) }
+    }
+
+    fun cycleVideoFps() {
+        val sel = _ui.value.selectedVideo ?: return
+        val rates = _ui.value.videoModes.filter { it.size == sel.size && !it.highSpeed }.sortedBy { it.fps }
+        if (rates.size < 2) return
+        val next = rates[(rates.indexOfFirst { it.fps == sel.fps } + 1) % rates.size]
+        updateSettings { it.copy(videoModeKey = keyOf(next)) }
+    }
+
+    // ---- shutter sound (required by law in some countries) --------------------------------
+    private val shutterSound = android.media.MediaActionSound().apply {
+        load(android.media.MediaActionSound.SHUTTER_CLICK)
+        load(android.media.MediaActionSound.START_VIDEO_RECORDING)
+        load(android.media.MediaActionSound.STOP_VIDEO_RECORDING)
+    }
+    val mustPlayShutterSound: Boolean =
+        android.os.Build.VERSION.SDK_INT >= 33 && android.media.MediaActionSound.mustPlayShutterSound()
+
+    fun setFlash(f: FlashMode) {
+        if (f != _ui.value.controls.flash) setControls(_ui.value.controls.copy(flash = f))
+    }
+
+    fun setLook(effect: Int) = updateSettings { it.copy(look = effect) }
 
     fun cycleFlash() {
         val c = _ui.value.controls
@@ -484,7 +627,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                         else -> {
                             val aspect = Aspect.of(st.aspect).stream
                             val maxRes = st.maxResolution && c.ultraHighRes
-                            val wantRaw = c.supportsRaw && (st.photoEngine == PhotoEngine.LUMEN || st.saveRaw || s.mode == Mode.ASTRO || s.mode == Mode.PRO)
+                            val wantRaw = c.supportsRaw && (st.photoEngine == PhotoEngine.LUMEN || st.saveRaw || s.mode == Mode.PRO)
                             val rawFmt = PhotoPipeline.rawFormatFor(c)
                             val rawSize = when {
                                 !wantRaw -> null
@@ -497,7 +640,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                             val pv = choosePreview(c, aspect)
                             // No RAW (e.g. Galaxy A): Night merges the ISP's YUV frames, so add that
                             // stream only while Night is on (keeps the normal photo session light).
-                            val yuvCands = if (rawSize == null && s.night && s.mode == Mode.PHOTO) {
+                            val yuvCands = if (rawSize == null && ((s.night && s.mode == Mode.PHOTO) || s.mode == Mode.ASTRO)) {
                                 val same = c.yuvSizes.filter { abs(it.width.toFloat() / it.height - aspect) < 0.02f }
                                 (same.filter { it.width * it.height <= 12_600_000 }.take(1) +
                                     same.filter { it.width * it.height <= 8_000_000 }.take(1) + same.take(1)).distinct()
@@ -508,6 +651,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     setControls(_ui.value.controls)
+                    _ui.update { it.copy(sessionEpoch = it.sessionEpoch + 1) }
                     perf("session mode=${s.mode} aspect=${aspect().label} night=${s.night} " +
                         "yuv=${engine.yuvReader != null} raw=${engine.rawReader != null} ${android.os.SystemClock.elapsedRealtime() - t0}ms")
                 } catch (e: Exception) {
@@ -555,10 +699,14 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             }
             // "Device processing" keeps the phone's own look everywhere (Night merges ISP frames)
             val rawBurst = st.photoEngine == PhotoEngine.LUMEN && engine.rawReader != null &&
-                !(s.mode == Mode.PRO && st.saveRaw)
+                !(s.mode == Mode.PRO && st.saveRaw) && s.mode != Mode.PORTRAIT && s.mode != Mode.ASTRO
             val yuvNight = s.night && engine.yuvReader != null
             val heavy = rawBurst || yuvNight
-            kind = when { rawBurst -> "raw-burst"; yuvNight -> "night-merge"; s.extension != null -> "extension"; s.mode == Mode.ASTRO -> "astro"; else -> "isp" }
+            kind = when {
+                s.extension != null -> "extension"; s.mode == Mode.ASTRO -> if (engine.rawReader != null) "astro-raw" else "astro-stack"
+                s.mode == Mode.PORTRAIT -> "portrait"; rawBurst -> "raw-burst"; yuvNight -> "night-merge"; else -> "isp"
+            }
+            if (st.shutterSound || mustPlayShutterSound) shutterSound.play(android.media.MediaActionSound.SHUTTER_CLICK)
             try {
                 if (heavy) {
                     lastHeavy?.join()   // one merge at a time keeps memory in check
@@ -569,6 +717,15 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                         _ui.update { it.copy(busy = true, busyText = "Processing", progress = 0f) }
                         CompletableDeferred(pipeline.extension(rot, st.jpegQuality, CameraCaps.extensionName(s.extension)))
                     }
+                    s.mode == Mode.ASTRO && engine.rawReader == null -> {
+                        astroCancel = false
+                        _ui.update { it.copy(busy = true, busyText = "Starting", progress = 0f) }
+                        if (engine.yuvReader == null) error("Night sky needs a YUV stream, which this camera refused")
+                        CompletableDeferred(pipeline.astroYuv(st, rot, crop, { p ->
+                            _ui.update { it.copy(busyText = p.text, progress = p.frame.toFloat() / p.total) }
+                        }, { astroCancel }))
+                    }
+                    s.mode == Mode.PORTRAIT -> pipeline.portrait(bg, rot, st.jpegQuality, crop, st.portraitAperture)
                     s.mode == Mode.ASTRO -> {
                         astroCancel = false
                         _ui.update { it.copy(busy = true, busyText = "Starting", progress = 0f) }
@@ -666,6 +823,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                     recorder = rec
                     recordFd = pfd
                     recordUri = uri
+                    if (st.shutterSound || mustPlayShutterSound) shutterSound.play(android.media.MediaActionSound.START_VIDEO_RECORDING)
                     _ui.update { it.copy(recording = true, gyroRecording = gyroActive) }
                     _record.value = RecordInfo()
                     recordName = MediaSaver.displayName(ctx, uri)
@@ -740,6 +898,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         recordJob?.cancel()
         val rec = recorder ?: return
         recorder = null
+        if (_settings.value.shutterSound || mustPlayShutterSound) shutterSound.play(android.media.MediaActionSound.STOP_VIDEO_RECORDING)
         _ui.update { it.copy(recording = false, busy = true, busyText = "Saving video", gyroRecording = false) }
         val logging = gyroActive
         if (logging) gyro.stop()

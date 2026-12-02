@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -42,9 +44,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockOrientationForPhones()
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { LumenTheme { PermissionGate(vm) } }
+    }
+
+    /**
+     * Phones keep the camera in portrait (the icons turn instead); tablets, foldables and
+     * desktop windows follow the screen and get the side-rail layout.
+     */
+    private fun lockOrientationForPhones() {
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp < 600)
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        lockOrientationForPhones()
     }
 
     override fun onResume() {
@@ -90,14 +108,18 @@ private fun PermissionGate(vm: CameraViewModel) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Lumen needs the camera", color = Color.White, fontSize = 20.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Photos and videos are processed on this phone and saved to DCIM/Lumen. Nothing is uploaded.",
-                color = Color.Gray, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = { launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }) {
-                Text("Allow camera")
-            }
+            Text("Lumen", style = app.lumen.camera.ui.theme.LumenType.LargeTitle.copy(color = Color.White))
+            Spacer(Modifier.height(10.dp))
+            Text("Allow the camera to start shooting. Photos and videos are processed on this phone and saved to DCIM/Lumen. Nothing is uploaded.",
+                style = app.lumen.camera.ui.theme.LumenType.Callout.copy(color = app.lumen.camera.ui.theme.LumenColors.TextDim), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Allow camera", style = app.lumen.camera.ui.theme.LumenType.Headline.copy(color = Color.Black),
+                modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(app.lumen.camera.ui.theme.LumenColors.Accent)
+                    .clickable { launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
+                    .padding(horizontal = 28.dp, vertical = 13.dp),
+            )
         }
     }
 }

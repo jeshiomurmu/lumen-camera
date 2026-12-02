@@ -63,6 +63,10 @@ data class AppSettings(
     val timecodeTod: Boolean = false,     // false: record run, true: time of day
     val lockWbOnRecord: Boolean = true,
     val gyroLog: Boolean = false,         // save gyro + accelerometer (.gcsv) for Gyroflow
+    val portraitAperture: Float = 2.8f,   // simulated f-number for Portrait blur
+    val haptics: Boolean = true,
+    val shutterSound: Boolean = true,
+    val look: Int = 0,                    // live ISP colour effect (CONTROL_EFFECT_MODE_*)
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("schema", SCHEMA)
@@ -81,6 +85,7 @@ data class AppSettings(
         put("safeArea", safeArea); put("falseColor", falseColor); put("audioGainDb", audioGainDb)
         put("audioMeters", audioMeters); put("timecodeTod", timecodeTod); put("lockWbOnRecord", lockWbOnRecord)
         put("gyroLog", gyroLog)
+        put("portraitAperture", portraitAperture.toDouble()); put("haptics", haptics); put("shutterSound", shutterSound); put("look", look)
     }
 
     companion object {
@@ -136,6 +141,10 @@ data class AppSettings(
                 timecodeTod = o.optBoolean("timecodeTod", d.timecodeTod),
                 lockWbOnRecord = o.optBoolean("lockWbOnRecord", d.lockWbOnRecord),
                 gyroLog = o.optBoolean("gyroLog", d.gyroLog),
+                portraitAperture = o.optDouble("portraitAperture", d.portraitAperture.toDouble()).toFloat(),
+                haptics = o.optBoolean("haptics", d.haptics),
+                shutterSound = o.optBoolean("shutterSound", d.shutterSound),
+                look = o.optInt("look", d.look),
             )
         }
     }

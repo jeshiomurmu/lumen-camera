@@ -103,6 +103,24 @@ object MediaSaver {
         return uri
     }
 
+    /** Saves an upright bitmap (orientation normal) with the camera EXIF of [srcJpeg]. */
+    fun saveUprightWithExif(context: Context, bmp: Bitmap, name: String, quality: Int, srcJpeg: ByteArray, software: String): Uri {
+        val uri = insert(context, "$name.jpg", "image/jpeg", false)
+        context.contentResolver.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+        try {
+            val src = ExifInterface(java.io.ByteArrayInputStream(srcJpeg))
+            context.contentResolver.openFileDescriptor(uri, "rw")!!.use { pfd ->
+                val e = ExifInterface(pfd.fileDescriptor)
+                for (tag in COPY_TAGS) if (tag != ExifInterface.TAG_ORIENTATION) src.getAttribute(tag)?.let { e.setAttribute(tag, it) }
+                e.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                e.setAttribute(ExifInterface.TAG_SOFTWARE, software)
+                e.saveAttributes()
+            }
+        } catch (_: Exception) {}
+        publish(context, uri)
+        return uri
+    }
+
     private val COPY_TAGS = listOf(
         ExifInterface.TAG_ORIENTATION, ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_DATETIME,
         ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_EXPOSURE_TIME,

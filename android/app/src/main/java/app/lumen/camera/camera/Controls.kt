@@ -24,6 +24,8 @@ data class Controls(
     val fps: Int? = null,
     val aeLock: Boolean = false,
     val awbLock: Boolean = false,
+    /** CameraMetadata.CONTROL_EFFECT_MODE_* (0 = off). */
+    val effect: Int = 0,
 ) {
     val manualExposure: Boolean get() = iso != null || shutterNs != null
 }

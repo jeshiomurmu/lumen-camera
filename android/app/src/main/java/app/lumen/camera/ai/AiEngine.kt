@@ -12,6 +12,7 @@ import java.nio.FloatBuffer
  * On-device open-source AI with ONNX Runtime (MIT):
  *  - lumen_denoise.onnx : FFDNet colour denoiser (KAIR, MIT) — noise-level aware
  *  - lumen_sr_x4.onnx   : Real-ESRGAN general-x4v3 (BSD-3-Clause) — "AI zoom"
+ *  - lumen_portrait_seg.onnx : LR-ASPP MobileNetV3 (torchvision, BSD-3-Clause) — Portrait subject mask
  * Models are produced by tools/export_models.py and placed in assets/models/.
  * Tiling follows tools/export_models.py::tiled_run exactly (fixed tiles, edge-clamped context).
  */
@@ -19,9 +20,39 @@ class AiEngine(private val context: Context) {
     private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
     private var denoiser: OrtSession? = null
     private var upscaler: OrtSession? = null
+    private var segmenter: OrtSession? = null
 
     fun hasDenoiser(): Boolean = assetExists(DENOISE)
     fun hasUpscaler(): Boolean = assetExists(SR)
+    fun hasSegmenter(): Boolean = assetExists(SEG)
+
+    @Synchronized
+    private fun segmenterSession(): OrtSession = segmenter ?: session(SEG).also { segmenter = it }
+
+    /**
+     * Portrait subject mask (person, cat or dog) for an upright image: SEG_SIZE x SEG_SIZE bytes,
+     * 0 = background, 255 = subject. The image is squeezed to the model's square input; the mask
+     * maps back over the whole image.
+     */
+    fun segment(src: Bitmap): ByteArray {
+        val s = segmenterSession()
+        val n = SEG_SIZE
+        val small = Bitmap.createScaledBitmap(src, n, n, true)
+        val px = IntArray(n * n)
+        small.getPixels(px, 0, n, 0, 0, n, n)
+        if (small !== src) small.recycle()
+        val input = FloatArray(3 * n * n)
+        for (i in 0 until n * n) {
+            val c = px[i]
+            input[i] = ((c shr 16) and 0xFF) / 255f
+            input[n * n + i] = ((c shr 8) and 0xFF) / 255f
+            input[2 * n * n + i] = (c and 0xFF) / 255f
+        }
+        val out = OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, n.toLong(), n.toLong())).use { t ->
+            s.run(mapOf("image" to t)).use { r -> (r.get(0) as OnnxTensor).floatBuffer.let { fb -> FloatArray(fb.remaining()).also { fb.get(it) } } }
+        }
+        return ByteArray(n * n) { (out[it].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte() }
+    }
 
     private fun assetExists(name: String): Boolean =
         try { context.assets.open("models/$name").use { true } } catch (_: Exception) { false }
@@ -136,12 +167,15 @@ class AiEngine(private val context: Context) {
     fun close() {
         denoiser?.close(); denoiser = null
         upscaler?.close(); upscaler = null
+        segmenter?.close(); segmenter = null
     }
 
     companion object {
         private const val TAG = "LumenAI"
         const val DENOISE = "lumen_denoise.onnx"
         const val SR = "lumen_sr_x4.onnx"
+        const val SEG = "lumen_portrait_seg.onnx"
+        const val SEG_SIZE = 512
         private const val TILE = 256       // must match the exported model shapes
         private const val OVERLAP = 32
         private const val SR_TILE = 192

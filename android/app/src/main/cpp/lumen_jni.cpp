@@ -383,3 +383,20 @@ JNIEXPORT void JNICALL FN(yuvMergeDestroy)(JNIEnv*, jobject, jlong handle) {
   lumen_yuv_merge_destroy(reinterpret_cast<LumenYuvMerge*>(handle));
 }
 }
+
+// ---- Portrait depth effect --------------------------------------------------------------
+extern "C" JNIEXPORT jfloat JNICALL FN(portrait)(JNIEnv* env, jobject, jobject bitmap, jbyteArray mask, jint mw, jint mh,
+                                                 jfloat radius) {
+  if (!mask || env->GetArrayLength(mask) < mw * mh) return -1.f;
+  LumenPortraitStats st{};
+  int rc;
+  {
+    LockedBitmap lb(env, bitmap);
+    if (!lb.ok) return -1.f;
+    jbyte* m = env->GetByteArrayElements(mask, nullptr);
+    rc = lumen_portrait(static_cast<uint8_t*>(lb.px), int32_t(lb.info.width), int32_t(lb.info.height), int32_t(lb.info.stride),
+                        reinterpret_cast<const uint8_t*>(m), mw, mh, radius, &st);
+    env->ReleaseByteArrayElements(mask, m, JNI_ABORT);
+  }
+  return rc == LUMEN_OK ? st.subject_coverage : -1.f;
+}

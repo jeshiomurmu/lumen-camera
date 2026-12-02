@@ -88,6 +88,9 @@ object NativeCore {
     external fun colorResolve(color: FloatArray): FloatArray?
     external fun wbGainsForCct(color: FloatArray, kelvin: Float, tint: Float): FloatArray?
     external fun estimateCct(color: FloatArray): Float
+    /** Portrait: blurs the background of an RGBA bitmap in place; returns subject coverage or -1. */
+    external fun portrait(bitmap: Bitmap, mask: ByteArray, maskWidth: Int, maskHeight: Int, blurRadius: Float): Float
+
     /** Multi-frame merge of ISP YUV_420_888 frames (phones without RAW). First frame = reference. */
     external fun yuvMergeCreate(width: Int, height: Int, strength: Float): Long
     external fun yuvMergeAdd(handle: Long, y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, yRowStride: Int, uvRowStride: Int, uvPixelStride: Int): Int
