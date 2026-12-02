@@ -40,6 +40,35 @@ jobs:
           mkdir -p build-android
           "$CXX" -std=c++17 -O3 -ffast-math -fno-finite-math-only -static-libstdc++ \
             -Icore/include -Icore/src core/src/*.cpp core/tests/test_core.cpp -o build-android/lumen_tests
+      # same AI models as the release APK (shared cache with the build workflow; export on a miss)
+      - id: models
+        uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: lumen-models-${{ hashFiles('tools/export_models.py') }}
+      - if: steps.models.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.models.outputs.cache-hit != 'true'
+        name: Export models
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.7.0 torchvision==0.22.0
+          pip install -q onnx onnxruntime numpy
+          python tools/export_models.py --out models
+      - name: Portrait check on real photos (model + C++ core, as the apps run them)
+        run: |
+          python3 -m pip install -q --break-system-packages onnxruntime numpy pillow 2>/dev/null || python3 -m pip install -q onnxruntime numpy pillow
+          g++ -O2 -shared -fPIC -std=c++17 -Icore/include core/src/*.cpp -o liblumen.so -lpthread
+          mkdir -p results/android/portrait
+          python3 tools/portrait_check.py models/lumen_portrait_seg.onnx ./liblumen.so results/android/portrait | tee results/android/portrait/summary.txt || true
+          # the test photos are third-party: keep only the numbers and the masks in the repo
+          rm -f results/android/portrait/*.jpg
+      - name: Add models to the app
+        run: |
+          mkdir -p android/app/src/main/assets/models
+          cp models/*.onnx android/app/src/main/assets/models/ || echo "::warning::no AI models"
+          ls -la android/app/src/main/assets/models
       - name: Build APK
         working-directory: android
         run: |

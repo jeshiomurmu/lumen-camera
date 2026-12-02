@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -178,7 +179,7 @@ private fun LazyListScope.group(key: String, header: String? = null, footer: Str
 }
 
 @Composable
-private fun Cell(desc: String, enabled: Boolean = true, onClick: (() -> Unit)?, content: @Composable () -> Unit) {
+private fun Cell(desc: String, enabled: Boolean = true, onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     Row(

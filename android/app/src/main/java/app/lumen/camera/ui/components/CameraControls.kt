@@ -164,7 +164,7 @@ fun flashIcon(f: FlashMode): ImageVector = when (f) {
 
 /** A small pill label in the top-bar centre (e.g. "Night", "f/2.8", "4K · 30"). */
 @Composable
-fun StatusPill(text: String, active: Boolean, desc: String, onClick: (() -> Unit)? = null, filled: Color? = null) {
+fun StatusPill(text: String, active: Boolean, desc: String, filled: Color? = null, onClick: (() -> Unit)? = null) {
     val bg = filled ?: if (active) LumenColors.Accent else Color.Transparent
     val fg = if (filled != null) Color.White else if (active) Color.Black else Color.White
     val h = LocalHaptics.current

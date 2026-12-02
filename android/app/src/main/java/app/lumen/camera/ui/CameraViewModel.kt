@@ -300,6 +300,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (f < 1f) ".${(f * 10).roundToInt()}" else if (abs(f - f.roundToInt()) < 0.05f) "${f.roundToInt()}" else "%.1f".format(f)
 
     fun selectZoom(stop: ZoomStop) {
+        perf("state zoomStop=${stop.label}")
         val s = _ui.value
         if (stop.cameraId != s.current?.id) {
             val cam = s.cameras.firstOrNull { it.id == stop.cameraId } ?: return
@@ -334,6 +335,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (abs(ratio - s.controls.zoomRatio) < 0.005f) return
         setControls(s.controls.copy(zoomRatio = ratio))
         _ui.update { it.copy(zoomFactor = ratio * base) }
+        perf("state zoom=%.2f".format(ratio * base))
     }
 
     /** Zoom range the dial can reach on the current camera, as factors of the main lens. */
@@ -346,6 +348,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun flipCamera() {
+        perf("state flip")
         val s = _ui.value
         val wantFront = s.current?.facing != CameraCharacteristics.LENS_FACING_FRONT
         val target = s.cameras.firstOrNull {
@@ -378,6 +381,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun setMode(m: Mode) {
         if (_ui.value.recording || _ui.value.busy) return
         if (m == _ui.value.mode && _ui.value.extension == null) return
+        perf("state mode=$m")
         _ui.update {
             it.copy(
                 mode = m,
@@ -396,6 +400,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleNight() {
         _ui.update { it.copy(night = !it.night, nightSuggested = false) }
+        perf("state night=${_ui.value.night}")
         // without a RAW stream, Night needs an extra YUV stream for the merge
         if (engine.rawReader == null) reconfigure()
     }
@@ -404,6 +409,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val old = aspect()
         _ui.update { it.copy(showAspectPicker = false) }
         if (old == a) return
+        perf("state aspect=${a.label}")
         updateSettings { it.copy(aspect = a.stored) }
     }
 
@@ -414,10 +420,17 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         reconfigure()
     }
 
-    fun showSheet(s: Sheet) = _ui.update { it.copy(sheet = s) }
+    fun showSheet(s: Sheet) {
+        perf("state sheet=$s")
+        _ui.update { it.copy(sheet = s) }
+    }
 
     // ---- controls ---------------------------------------------------------------------------
     fun setControls(c: Controls) {
+        val old = _ui.value.controls
+        if (old.iso != c.iso || old.shutterNs != c.shutterNs || old.wbKelvin != c.wbKelvin || old.focusDiopters != c.focusDiopters) {
+            perf("state pro iso=${c.iso} shutter=${c.shutterNs} wb=${c.wbKelvin} focus=${c.focusDiopters}")
+        }
         _ui.update { it.copy(controls = c) }
         val req = request(c)
         viewModelScope.launch(cam) { engine.applyControls(req) }
@@ -449,6 +462,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val epoch = (_ui.value.focus?.epoch ?: 0) + 1
         if (_ui.value.controls.aeLock) setControls(_ui.value.controls.copy(aeLock = false))
         _ui.update { it.copy(focus = FocusState(vx, vy, false, epoch)) }
+        perf("state focus=tap %.2f,%.2f".format(nx, ny))
         viewModelScope.launch(cam) { engine.focusAt(nx, ny) }
         focusJob?.cancel()
         focusJob = viewModelScope.launch {
@@ -462,6 +476,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         focusJob?.cancel()
         val epoch = (_ui.value.focus?.epoch ?: 0) + 1
         _ui.update { it.copy(focus = FocusState(vx, vy, true, epoch)) }
+        perf("state focus=lock %.2f,%.2f".format(nx, ny))
         viewModelScope.launch(cam) {
             engine.focusAt(nx, ny)
             delay(400)   // let AE settle on the point, then hold it
@@ -480,13 +495,19 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun setExposureSteps(steps: Int) {
         val c = _ui.value.current ?: return
         val v = steps.coerceIn(c.aeCompRange.lower, c.aeCompRange.upper)
-        if (v != _ui.value.controls.evSteps) setControls(_ui.value.controls.copy(evSteps = v))
+        if (v != _ui.value.controls.evSteps) {
+            perf("state ev=$v")
+            setControls(_ui.value.controls.copy(evSteps = v))
+        }
     }
 
     fun toggleControls() = _ui.update { it.copy(controlsOpen = !it.controlsOpen, quick = null, showAspectPicker = false) }
     fun selectQuick(q: QuickControl?) = _ui.update { it.copy(quick = if (it.quick == q) null else q) }
 
-    fun setAperture(f: Float) = updateSettings { it.copy(portraitAperture = f.coerceIn(1.4f, 16f)) }
+    fun setAperture(f: Float) {
+        perf("state aperture=$f")
+        updateSettings { it.copy(portraitAperture = f.coerceIn(1.4f, 16f)) }
+    }
 
     /** Video quick toggles (top bar): next resolution / next frame rate for the current camera. */
     fun cycleVideoResolution() {
@@ -517,10 +538,14 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         android.os.Build.VERSION.SDK_INT >= 33 && android.media.MediaActionSound.mustPlayShutterSound()
 
     fun setFlash(f: FlashMode) {
+        perf("state flash=$f")
         if (f != _ui.value.controls.flash) setControls(_ui.value.controls.copy(flash = f))
     }
 
-    fun setLook(effect: Int) = updateSettings { it.copy(look = effect) }
+    fun setLook(effect: Int) {
+        perf("state look=$effect")
+        updateSettings { it.copy(look = effect) }
+    }
 
     fun cycleFlash() {
         val c = _ui.value.controls
